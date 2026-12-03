@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Math & Physics Interactive Lab</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- KaTeX for crisp math rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <!-- Math.js for the scientific calculator & expression parsing -->
+  <script src="https://cdn.jsdelivr.net/npm/mathjs@13.0.3/lib/browser/math.min.js"></script>
+  <!-- Global Topic Registry -->
+  <script>
+    window.LAB_TOPICS = [];
+    window.registerTopic = function (topic) {
+      window.LAB_TOPICS.push(topic);
+    };
+  </script>
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <button id="menuToggle" class="icon-btn mobile-only" aria-label="Toggle Topics">&#9776;</button>
+        <span class="logo-dot"></span>
+        <h1>Math &amp; Physics Lab</h1>
+      </div>
+      <div class="header-actions">
+        <button id="calcToggleBtn" class="btn btn-accent">Scientific Calculator</button>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Workspace -->
+    <div class="workspace">
+      <!-- Left Sidebar: Topic Navigation -->
+      <aside id="sidebar" class="sidebar">
+        <div class="sidebar-header">Topics &amp; Lessons</div>
+        <nav id="topicNav" class="topic-nav"></nav>
+      </aside>
+
+      <!-- Center Stage: Interactive Graph / Physics Canvas -->
+      <main class="stage">
+        <div class="stage-header">
+          <div>
+            <span id="topicCategoryBadge" class="badge">Math</span>
+            <h2 id="topicTitle">Loading...</h2>
+          </div>
+          <div class="stage-controls" id="simTransportControls" style="display: none;">
+            <button id="playPauseBtn" class="btn btn-primary">Pause</button>
+            <button id="resetSimBtn" class="btn btn-secondary">Reset</button>
+          </div>
+        </div>
+        <p id="topicDescription" class="topic-desc"></p>
+
+        <div class="canvas-wrapper">
+          <canvas id="labCanvas"></canvas>
+          <div id="canvasOverlayReadout" class="overlay-readout"></div>
+        </div>
+      </main>
+
+      <!-- Right Panel: Formula & Sliders -->
+      <aside class="inspector">
+        <section class="card formula-card">
+          <h3>Formula</h3>
+          <div id="genericFormulaDisplay" class="generic-formula-box"></div>
+          <div class="formula-sublabel">Live Formula</div>
+          <div id="formulaDisplay" class="formula-box"></div>
+          <div id="liveValuesDisplay" class="live-values"></div>
+        </section>
+
+        <section class="card sliders-card">
+          <h3>Parameters</h3>
+          <div id="slidersContainer" class="sliders-list"></div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- Collapsible Floating Scientific Calculator -->
+    <div id="calculatorDrawer" class="calc-drawer hidden">
+      <div class="calc-header">
+        <span>Scientific Calculator</span>
+        <button id="closeCalcBtn" class="icon-btn">&times;</button>
+      </div>
+      <div class="calc-body">
+        <div id="calcHistory" class="calc-history"></div>
+        <input type="text" id="calcInput" class="calc-input" placeholder="e.g. nthRoot(27, 3) + log(32, 2)"
+          autocomplete="off" />
+        <div id="calcResult" class="calc-result">= 0</div>
+        <div class="calc-keypad">
+          <button data-insert="sin(">sin</button>
+          <button data-insert="cos(">cos</button>
+          <button data-insert="tan(">tan</button>
+          <button data-action="clear" class="key-danger">AC</button>
+
+          <button data-insert="sqrt(">√x</button>
+          <button data-insert="nthRoot(, )">ⁿ√x</button>
+          <button data-insert="log(, )">log_b(x)</button>
+          <button data-insert="log10(">log₁₀</button>
+
+          <button data-insert="7">7</button>
+          <button data-insert="8">8</button>
+          <button data-insert="9">9</button>
+          <button data-insert="/">÷</button>
+
+          <button data-insert="4">4</button>
+          <button data-insert="5">5</button>
+          <button data-insert="6">6</button>
+          <button data-insert="*">×</button>
+
+          <button data-insert="1">1</button>
+          <button data-insert="2">2</button>
+          <button data-insert="3">3</button>
+          <button data-insert="-">−</button>
+
+          <button data-insert="0">0</button>
+          <button data-insert=".">.</button>
+          <button data-insert="^">xʸ</button>
+          <button data-insert="+">+</button>
+
+          <button data-insert="pi">π</button>
+          <button data-insert="e">e</button>
+          <button data-insert="(">(</button>
+          <button data-insert=")">)</button>
+
+          <button data-action="eval" class="key-equals" style="grid-column: span 4;">Calculate (=)</button>
+        </div>
+        <p class="calc-hint">Tip: Use <code>nthRoot(x, n)</code> for n-th root and <code>log(x, base)</code> for any
+          base logarithm.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Load Topics (Add new topic scripts here!) -->
+  <script src="topics/quadratic-explorer.js"></script>
+  <script src="topics/sqrt-explorer.js"></script>
+  <!--<script src="topics/projectile-motion.js"></script>
+  <script src="topics/lorentz-force.js"></script>-->
+
+  <!-- Core App Engine -->
+  <script src="app.js"></script>
+</body>
+
+</html>
