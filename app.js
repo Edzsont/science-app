@@ -9,12 +9,15 @@
   const topicCategoryBadge = document.getElementById("topicCategoryBadge");
   const topicDescription = document.getElementById("topicDescription");
   const genericFormulaDisplay = document.getElementById("genericFormulaDisplay");
+  const formulaCardEl = document.querySelector(".formula-card");
+  const liveDetailsCardEl = document.querySelector(".live-details-card");
   const formulaDisplay = document.getElementById("formulaDisplay");
   const liveValuesDisplay = document.getElementById("liveValuesDisplay");
   const slidersContainer = document.getElementById("slidersContainer");
   const resetParamsBtn = document.getElementById("resetParamsBtn");
   const addParamTabBtn = document.getElementById("addParamTabBtn");
   const paramTabsBar = document.getElementById("paramTabsBar");
+  const canvasHudTopEl = document.querySelector(".canvas-hud-top");
   const overlayReadout = document.getElementById("canvasOverlayReadout");
   const canvasFormulaOverlay = document.getElementById("canvasFormulaOverlay");
   const canvasGizmoControls = document.getElementById("canvasGizmoControls");
@@ -238,6 +241,11 @@
           defaultExpanded: true,
           entries: [
             {
+              entryId: "unit-circle",
+              topicId: "unit-circle",
+              breadcrumbKey: "categories.trigonometry"
+            },
+            {
               entryId: "sin-explorer",
               topicId: "sin-explorer",
               breadcrumbKey: "categories.trigonometry"
@@ -389,8 +397,19 @@
   function resizeCanvas() {
     if (!canvas || !canvas.parentElement) return;
     const rect = canvas.parentElement.getBoundingClientRect();
+    const prevW = canvasLogicalWidth;
+    const prevH = canvasLogicalHeight;
     canvasLogicalWidth = Math.max(1, rect.width);
     canvasLogicalHeight = Math.max(1, rect.height);
+    if (
+      activeTopic &&
+      activeTopic.disablePanZoom &&
+      typeof activeTopic.getDefaultView === "function" &&
+      (Math.abs(canvasLogicalWidth - prevW) > 0.5 || Math.abs(canvasLogicalHeight - prevH) > 0.5)
+    ) {
+      viewState = activeTopic.getDefaultView(canvasLogicalWidth, canvasLogicalHeight, params);
+      updateZoomUI();
+    }
     const dpr = window.devicePixelRatio || 1;
     const targetW = Math.max(1, Math.round(rect.width * dpr));
     const targetH = Math.max(1, Math.round(rect.height * dpr));
@@ -441,8 +460,28 @@
     renderMathTo(formulaDisplay, latex);
   }
 
+  function updateTopicChromeVisibility() {
+    if (formulaCardEl) {
+      formulaCardEl.style.display = activeTopic && activeTopic.hideFormulaCard ? "none" : "";
+    }
+    if (liveDetailsCardEl) {
+      liveDetailsCardEl.style.display = activeTopic && activeTopic.hideLiveDetailsCard ? "none" : "";
+    }
+    if (canvasHudTopEl) {
+      canvasHudTopEl.style.display = activeTopic && activeTopic.hideCanvasLegend ? "none" : "";
+    }
+    if (overlayReadout && activeTopic && activeTopic.hideCanvasLegend) {
+      overlayReadout.textContent = "";
+    }
+  }
+
   function renderGenericFormula() {
     if (!activeTopic || !genericFormulaDisplay) return;
+    updateTopicChromeVisibility();
+    if (activeTopic.hideFormulaCard) {
+      genericFormulaDisplay.style.display = "none";
+      return;
+    }
     const latex = getGenericFormulaLatex(activeTopic, params, getActiveContext());
     genericFormulaDisplay.style.display = latex ? "" : "none";
     renderMathTo(genericFormulaDisplay, latex);
@@ -885,12 +924,24 @@
     return Boolean(topic && (!topic.animated || topic.multiTab));
   }
 
+  function supportsAddParamTabs(topic) {
+    return supportsMultiTabs(topic) && !(topic && topic.singleTabOnly);
+  }
+
   function isMultiTabSim(topic) {
     return Boolean(topic && topic.animated && topic.multiTab);
   }
 
   function supportsCoordinateZoom(topic) {
     return Boolean(topic && typeof topic.renderBackground === "function");
+  }
+
+  function canPanAndZoom(topic) {
+    return supportsCoordinateZoom(topic) && !(topic && topic.disablePanZoom);
+  }
+
+  function supportsAnnotationToggles(topic) {
+    return supportsCoordinateZoom(topic) && !(topic && topic.hideAnnotationToggles);
   }
 
   function supportsCurvePointEditing(topic) {
@@ -926,7 +977,7 @@
 
   function updateSnapGridToggleUI() {
     const visible =
-      supportsCoordinateZoom(activeTopic) &&
+      supportsAnnotationToggles(activeTopic) &&
       (showLabelsAndPoint || (supportsTransformGizmo(activeTopic) && showTransformGizmo));
     if (snapGridToggleBtn) {
       snapGridToggleBtn.style.display = visible ? "inline-flex" : "none";
@@ -943,9 +994,9 @@
   }
 
   function updateLabelsPointToggleUI() {
-    const hasZoom = supportsCoordinateZoom(activeTopic);
+    const hasToggles = supportsAnnotationToggles(activeTopic);
     if (labelsPointToggleBtn) {
-      labelsPointToggleBtn.style.display = hasZoom ? "inline-flex" : "none";
+      labelsPointToggleBtn.style.display = hasToggles ? "inline-flex" : "none";
       labelsPointToggleBtn.classList.toggle("active", showLabelsAndPoint);
       labelsPointToggleBtn.setAttribute("aria-pressed", String(showLabelsAndPoint));
       labelsPointToggleBtn.title = t("ui.labelsPointToggleTitle");
@@ -960,10 +1011,10 @@
   }
 
   function updateGizmoToggleUI() {
-    const hasZoom = supportsCoordinateZoom(activeTopic);
-    const hasGizmo = hasZoom && supportsTransformGizmo(activeTopic);
+    const hasToggles = supportsAnnotationToggles(activeTopic);
+    const hasGizmo = hasToggles && supportsTransformGizmo(activeTopic);
     if (canvasGizmoControls) {
-      canvasGizmoControls.style.display = hasZoom ? "flex" : "none";
+      canvasGizmoControls.style.display = hasToggles ? "flex" : "none";
     }
     if (gizmoToggleBtn) {
       gizmoToggleBtn.style.display = hasGizmo ? "inline-flex" : "none";
@@ -1071,7 +1122,7 @@
   }
 
   function updateZoomUI() {
-    const enabled = supportsCoordinateZoom(activeTopic);
+    const enabled = canPanAndZoom(activeTopic);
     if (canvasZoomControls) {
       canvasZoomControls.style.display = enabled ? "flex" : "none";
     }
@@ -1101,7 +1152,7 @@
   }
 
   function zoomAt(factor, anchorX, anchorY) {
-    if (!supportsCoordinateZoom(activeTopic)) return;
+    if (!canPanAndZoom(activeTopic)) return;
     const width = canvas.parentElement.clientWidth;
     const height = canvas.parentElement.clientHeight;
     const ax = anchorX !== undefined ? anchorX : width / 2;
@@ -1148,6 +1199,11 @@
     };
     topic.sliders.forEach(s => {
       p[s.id] = s.default;
+      if (s.unitParam) {
+        p[s.unitParam] = s.unitDefault !== undefined
+          ? s.unitDefault
+          : (s.unitOptions && s.unitOptions[0] ? s.unitOptions[0].value : "");
+      }
     });
     if (topic.id === "linear-explorer") {
       p._lastM = p.m;
@@ -1167,6 +1223,9 @@
     if (p.freqMode !== undefined) {
       p._lastFreqMode = p.freqMode;
     }
+    if (p.angleUnit !== undefined) {
+      p._lastAngleUnit = p.angleUnit;
+    }
     return p;
   }
 
@@ -1178,7 +1237,7 @@
 
   function renderParamTabs() {
     if (!paramTabsBar) return;
-    const multiEnabled = supportsMultiTabs(activeTopic);
+    const multiEnabled = supportsAddParamTabs(activeTopic);
     if (addParamTabBtn) {
       addParamTabBtn.style.display = multiEnabled ? "inline-flex" : "none";
     }
@@ -1380,6 +1439,11 @@
       hoverCurvePoint = null;
       activeTopic.sliders.forEach(s => {
         params[s.id] = s.default;
+        if (s.unitParam) {
+          params[s.unitParam] = s.unitDefault !== undefined
+            ? s.unitDefault
+            : (s.unitOptions && s.unitOptions[0] ? s.unitOptions[0].value : "");
+        }
       });
       if (activeTopic.id === "linear-explorer") {
         params._lastM = params.m;
@@ -1398,6 +1462,9 @@
       }
       if (params.freqMode !== undefined) {
         params._lastFreqMode = params.freqMode;
+      }
+      if (params.angleUnit !== undefined) {
+        params._lastAngleUnit = params.angleUnit;
       }
       hasPendingSimCommit = false;
       hasPendingLiveDetailsUpdate = false;
@@ -1428,7 +1495,7 @@
 
   if (addParamTabBtn) {
     addParamTabBtn.addEventListener("click", () => {
-      if (!supportsMultiTabs(activeTopic)) return;
+      if (!supportsAddParamTabs(activeTopic)) return;
       const num = nextTabNumber++;
       const nextColor = getNextTabColor();
       const tabParams = createDefaultParams(activeTopic, nextColor);
@@ -1543,17 +1610,86 @@
       const inputGroup = document.createElement("div");
       inputGroup.className = "param-input-group";
 
+      const formatInputDisplay = (val) => {
+        if (typeof s.formatInputValue === "function") {
+          return String(s.formatInputValue(val, params));
+        }
+        return String(val);
+      };
+
       const textInput = document.createElement("input");
       textInput.type = "text";
-      textInput.inputMode = "decimal";
-      textInput.className = "param-num-input";
+      textInput.inputMode = s.enablePiInput ? "text" : "decimal";
+      textInput.className = s.enablePiInput ? "param-num-input param-num-input-expr" : "param-num-input";
       textInput.id = `num-${s.id}`;
-      textInput.value = initialVal;
+      textInput.value = formatInputDisplay(initialVal);
       textInput.setAttribute("aria-label", t("ui.paramValueAria", { label: getLabel() }));
 
       inputGroup.appendChild(textInput);
 
-      if (s.unit) {
+      let piInsertBtn = null;
+      if (s.enablePiInput) {
+        piInsertBtn = document.createElement("button");
+        piInsertBtn.type = "button";
+        piInsertBtn.className = "pi-insert-btn";
+        piInsertBtn.textContent = "π";
+        piInsertBtn.title = t("ui.insertPiTitle");
+        piInsertBtn.setAttribute("aria-label", t("ui.insertPiAria"));
+        inputGroup.appendChild(piInsertBtn);
+      }
+
+      const hasUnitToggle = Boolean(s.unitParam && Array.isArray(s.unitOptions) && s.unitOptions.length > 0);
+      const getActiveUnitOpt = () => {
+        if (!hasUnitToggle) return null;
+        const curU = params[s.unitParam] !== undefined ? params[s.unitParam] : s.unitDefault;
+        return s.unitOptions.find(opt => opt.value === curU) || s.unitOptions[0] || null;
+      };
+      if (hasUnitToggle && params[s.unitParam] === undefined) {
+        const initOpt = getActiveUnitOpt();
+        if (initOpt) params[s.unitParam] = initOpt.value;
+      }
+
+      const updatePiInsertVisibility = () => {
+        if (!piInsertBtn) return;
+        const showPi = !s.unitParam || params[s.unitParam] === "rad";
+        piInsertBtn.style.display = showPi ? "inline-flex" : "none";
+      };
+      updatePiInsertVisibility();
+
+      let unitBtns = [];
+      if (hasUnitToggle) {
+        const unitToggleGroup = document.createElement("div");
+        unitToggleGroup.className = "toggle-switch-group unit-switch-group";
+        unitToggleGroup.setAttribute("role", "group");
+        unitToggleGroup.setAttribute("aria-label", t("ui.angleUnitAria"));
+        const initOpt = getActiveUnitOpt();
+        unitBtns = s.unitOptions.map(opt => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          const isAct = initOpt && opt.value === initOpt.value;
+          btn.className = "toggle-option-btn unit-option-btn" + (isAct ? " active" : "");
+          btn.textContent = opt.shortLabel || opt.label;
+          btn.title = opt.label || opt.shortLabel || opt.value;
+          btn.setAttribute("aria-pressed", String(Boolean(isAct)));
+          btn.addEventListener("click", () => {
+            if (params[s.unitParam] === opt.value) return;
+            const prevParams = { ...params };
+            hoverCurvePoint = null;
+            params[s.unitParam] = opt.value;
+            params._dragDecimalMode = false;
+            if (activeTopic.onParamChange) {
+              activeTopic.onParamChange(params, simState);
+            }
+            updateActiveTabTrackerOnParamChange(prevParams);
+            refreshAllParamUI();
+            updateFormulaAndReadout();
+            requestRender();
+          });
+          unitToggleGroup.appendChild(btn);
+          return { opt, btn };
+        });
+        inputGroup.appendChild(unitToggleGroup);
+      } else if (s.unit) {
         const unitSpan = document.createElement("span");
         unitSpan.className = "param-unit";
         unitSpan.textContent = s.unit;
@@ -1563,25 +1699,182 @@
       row.appendChild(labelSpan);
       row.appendChild(inputGroup);
 
+      const initUnitOpt = getActiveUnitOpt();
+      const initMin = initUnitOpt && Number.isFinite(initUnitOpt.min) ? initUnitOpt.min : s.min;
+      const initMax = initUnitOpt && Number.isFinite(initUnitOpt.max) ? initUnitOpt.max : s.max;
+      const initStep = initUnitOpt && Number.isFinite(initUnitOpt.step) ? initUnitOpt.step : s.step;
+
       const rangeInput = document.createElement("input");
       rangeInput.type = "range";
-      rangeInput.min = Math.min(s.min, initialVal);
-      rangeInput.max = Math.max(s.max, initialVal);
-      rangeInput.step = s.step;
+      rangeInput.min = Math.min(initMin, initialVal);
+      rangeInput.max = Math.max(initMax, initialVal);
+      rangeInput.step = initStep;
       rangeInput.value = initialVal;
+
+      const presetsRow = typeof s.getPresets === "function" ? document.createElement("div") : null;
+      if (presetsRow) {
+        presetsRow.className = "pi-presets-row";
+        presetsRow.setAttribute("role", "group");
+        presetsRow.setAttribute("aria-label", t("ui.piPresetsAria"));
+      }
+      let lastPresetKey = "";
+
+      const readoutListEl = typeof s.getReadoutRows === "function" ? document.createElement("div") : null;
+      if (readoutListEl) {
+        readoutListEl.className = "angle-readout-list";
+      }
+      let lastReadoutKey = "";
+
+      function createStackedFractionEl(fraction) {
+        const wrap = document.createElement("span");
+        wrap.className = "math-frac";
+        if (fraction.sign) {
+          const signEl = document.createElement("span");
+          signEl.className = "math-frac-sign";
+          signEl.textContent = fraction.sign;
+          wrap.appendChild(signEl);
+        }
+        const body = document.createElement("span");
+        body.className = "math-frac-body";
+
+        const numEl = document.createElement("span");
+        numEl.className = "math-frac-num";
+        numEl.textContent = fraction.num;
+
+        const barEl = document.createElement("span");
+        barEl.className = "math-frac-bar";
+        barEl.setAttribute("aria-hidden", "true");
+
+        const denEl = document.createElement("span");
+        denEl.className = "math-frac-den";
+        denEl.textContent = fraction.den;
+
+        body.appendChild(numEl);
+        body.appendChild(barEl);
+        body.appendChild(denEl);
+        wrap.appendChild(body);
+        return wrap;
+      }
+
+      function syncPresetsAndReadout() {
+        if (presetsRow) {
+          const presets = s.getPresets(params) || [];
+          if (presets.length === 0) {
+            presetsRow.style.display = "none";
+          } else {
+            presetsRow.style.display = "flex";
+            const presetKey = presets.map(p => (
+              `${p.label}:${p.value}:${p.fraction ? `${p.fraction.sign || ""}${p.fraction.num}/${p.fraction.den}` : ""}`
+            )).join("|");
+            if (presetKey !== lastPresetKey) {
+              lastPresetKey = presetKey;
+              presetsRow.textContent = "";
+              presets.forEach(preset => {
+                const chip = document.createElement("button");
+                chip.type = "button";
+                chip.className = "pi-preset-btn";
+                if (preset.fraction) {
+                  chip.appendChild(createStackedFractionEl(preset.fraction));
+                  chip.setAttribute("aria-label", preset.label);
+                } else {
+                  chip.textContent = preset.label;
+                }
+                chip.dataset.presetValue = String(preset.value);
+                chip.addEventListener("click", () => {
+                  textInput.dataset.userEdited = "";
+                  if (document.activeElement === textInput) {
+                    textInput.blur();
+                  }
+                  applyValue(preset.value, "preset");
+                });
+                presetsRow.appendChild(chip);
+              });
+            }
+            const curVal = Number(params[s.id]);
+            presetsRow.querySelectorAll(".pi-preset-btn").forEach(chip => {
+              const pVal = Number(chip.dataset.presetValue);
+              const isAct = !params._dragDecimalMode && Number.isFinite(curVal) && Number.isFinite(pVal) && Math.abs(curVal - pVal) < 1e-4;
+              chip.classList.toggle("active", isAct);
+              chip.setAttribute("aria-pressed", String(isAct));
+            });
+          }
+        }
+
+        if (readoutListEl) {
+          const rows = s.getReadoutRows(params) || [];
+          const rowKey = rows.map(r => (
+            `${r.key}:${r.label}:${r.value}:${r.suffix || ""}:${r.fraction ? `${r.fraction.sign || ""}${r.fraction.num}/${r.fraction.den}` : ""}`
+          )).join("|");
+          if (rowKey !== lastReadoutKey) {
+            lastReadoutKey = rowKey;
+            readoutListEl.textContent = "";
+            rows.forEach(r => {
+              const rowEl = document.createElement("div");
+              rowEl.className = "angle-readout-row";
+
+              const lbl = document.createElement("span");
+              lbl.className = "angle-readout-label";
+              lbl.textContent = r.label;
+
+              const valSpan = document.createElement("span");
+              valSpan.className = "angle-readout-value";
+              if (r.fraction) {
+                valSpan.appendChild(createStackedFractionEl(r.fraction));
+                if (r.suffix) {
+                  const suffixEl = document.createElement("span");
+                  suffixEl.className = "angle-readout-suffix";
+                  suffixEl.textContent = r.suffix;
+                  valSpan.appendChild(suffixEl);
+                }
+              } else {
+                valSpan.textContent = r.value;
+              }
+
+              rowEl.appendChild(lbl);
+              rowEl.appendChild(valSpan);
+              readoutListEl.appendChild(rowEl);
+            });
+          }
+        }
+      }
 
       syncParamUI[s.id] = () => {
         const nextLabel = getLabel();
         setTextWithPhi(labelSpan, nextLabel);
         textInput.setAttribute("aria-label", t("ui.paramValueAria", { label: nextLabel }));
+        if (piInsertBtn) {
+          piInsertBtn.title = t("ui.insertPiTitle");
+          piInsertBtn.setAttribute("aria-label", t("ui.insertPiAria"));
+          updatePiInsertVisibility();
+        }
+        if (presetsRow) {
+          presetsRow.setAttribute("aria-label", t("ui.piPresetsAria"));
+        }
         const val = params[s.id];
-        if (val < parseFloat(rangeInput.min)) rangeInput.min = val;
-        if (val > parseFloat(rangeInput.max)) rangeInput.max = val;
+        const curUnitOpt = getActiveUnitOpt();
+        if (curUnitOpt) {
+          const boundMin = Number.isFinite(curUnitOpt.min) ? curUnitOpt.min : s.min;
+          const boundMax = Number.isFinite(curUnitOpt.max) ? curUnitOpt.max : s.max;
+          const boundStep = Number.isFinite(curUnitOpt.step) ? curUnitOpt.step : s.step;
+          rangeInput.min = Math.min(boundMin, val);
+          rangeInput.max = Math.max(boundMax, val);
+          rangeInput.step = boundStep;
+          unitBtns.forEach(({ opt, btn }) => {
+            const isAct = opt.value === curUnitOpt.value;
+            btn.classList.toggle("active", isAct);
+            btn.setAttribute("aria-pressed", String(isAct));
+          });
+        } else {
+          if (val < parseFloat(rangeInput.min)) rangeInput.min = val;
+          if (val > parseFloat(rangeInput.max)) rangeInput.max = val;
+        }
         rangeInput.value = val;
         if (document.activeElement !== textInput) {
-          textInput.value = val;
+          textInput.value = formatInputDisplay(val);
+          textInput.dataset.userEdited = "";
           textInput.classList.remove("invalid");
         }
+        syncPresetsAndReadout();
       };
 
       function applyValue(val, source) {
@@ -1595,6 +1888,11 @@
         const prevParams = { ...params };
         hoverCurvePoint = null;
         params[s.id] = clampedVal;
+        if (source === "range") {
+          params._dragDecimalMode = true;
+        } else if (source === "preset" || source === "text") {
+          params._dragDecimalMode = false;
+        }
         if (pointEditorCtrl.isOpen()) {
           pointEditorCtrl.close();
         }
@@ -1615,7 +1913,8 @@
           rangeInput.value = clampedVal;
         }
         if (source !== "text") {
-          textInput.value = clampedVal;
+          textInput.value = formatInputDisplay(clampedVal);
+          textInput.dataset.userEdited = "";
         }
         textInput.classList.remove("invalid");
         refreshAllParamUI();
@@ -1626,6 +1925,50 @@
           updateFormulaAndReadout();
         }
         requestRender();
+      }
+
+      if (piInsertBtn) {
+        piInsertBtn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+        });
+        piInsertBtn.addEventListener("click", () => {
+          const isFocused = document.activeElement === textInput;
+          const userEdited = textInput.dataset.userEdited === "true";
+
+          if (s.unitParam && params[s.unitParam] !== "rad") {
+            params[s.unitParam] = "rad";
+            params._lastAngleUnit = "rad";
+            if (!userEdited) {
+              textInput.focus();
+              textInput.value = "π";
+              textInput.setSelectionRange(1, 1);
+              textInput.dataset.userEdited = "true";
+              applyValue(Number(Math.PI.toPrecision(8)), "text");
+              return;
+            }
+            refreshAllParamUI();
+          }
+
+          if (!isFocused && !userEdited) {
+            textInput.focus();
+            textInput.value = "π";
+            textInput.setSelectionRange(1, 1);
+            textInput.dataset.userEdited = "true";
+            applyValue(Number(Math.PI.toPrecision(8)), "text");
+            return;
+          }
+
+          if (!isFocused) {
+            textInput.focus();
+          }
+          const currentText = textInput.value;
+          const start = typeof textInput.selectionStart === "number" ? textInput.selectionStart : currentText.length;
+          const end = typeof textInput.selectionEnd === "number" ? textInput.selectionEnd : currentText.length;
+          textInput.value = currentText.slice(0, start) + "π" + currentText.slice(end);
+          textInput.setSelectionRange(start + 1, start + 1);
+          textInput.dataset.userEdited = "true";
+          textInput.dispatchEvent(new Event("input", { bubbles: true }));
+        });
       }
 
       rangeInput.addEventListener("pointerdown", () => {
@@ -1650,6 +1993,7 @@
       });
 
       textInput.addEventListener("input", () => {
+        textInput.dataset.userEdited = "true";
         const raw = textInput.value.trim();
         const normalized = raw.replace(/,/g, ".");
         if (
@@ -1679,7 +2023,8 @@
 
       textInput.addEventListener("blur", () => {
         textInput.classList.remove("invalid");
-        textInput.value = params[s.id];
+        textInput.dataset.userEdited = "";
+        textInput.value = formatInputDisplay(params[s.id]);
         if (activeTopic && activeTopic.animated && hasPendingSimCommit) {
           commitSimulationParams();
         }
@@ -1691,90 +2036,102 @@
         } else if (e.key === "Escape") {
           e.stopPropagation();
           textInput.classList.remove("invalid");
-          textInput.value = params[s.id];
+          textInput.dataset.userEdited = "";
+          textInput.value = formatInputDisplay(params[s.id]);
           textInput.blur();
         }
       });
 
       item.appendChild(row);
       item.appendChild(rangeInput);
+      if (presetsRow) {
+        item.appendChild(presetsRow);
+      }
+      if (readoutListEl) {
+        item.appendChild(readoutListEl);
+      }
+      syncPresetsAndReadout();
       slidersContainer.appendChild(item);
     });
 
-    // Color Selector row at the bottom of Parameters
-    const colorRow = document.createElement("div");
-    colorRow.className = "color-control-row";
+    if (!(activeTopic && activeTopic.hidePlotColor)) {
+      // Color Selector row at the bottom of Parameters
+      const colorRow = document.createElement("div");
+      colorRow.className = "color-control-row";
 
-    const colorLabel = document.createElement("span");
-    colorLabel.textContent = t("ui.plotColor");
+      const colorLabel = document.createElement("span");
+      colorLabel.textContent = t("ui.plotColor");
 
-    const colorGroup = document.createElement("div");
-    colorGroup.className = "color-picker-group";
+      const colorGroup = document.createElement("div");
+      colorGroup.className = "color-picker-group";
 
-    const colorInput = document.createElement("input");
-    colorInput.type = "color";
-    colorInput.className = "param-color-input";
-    colorInput.value = params.plotColor;
-    colorInput.setAttribute("aria-label", t("ui.customColorAria"));
+      const colorInput = document.createElement("input");
+      colorInput.type = "color";
+      colorInput.className = "param-color-input";
+      colorInput.value = params.plotColor;
+      colorInput.setAttribute("aria-label", t("ui.customColorAria"));
 
-    const swatchEls = PRESET_COLORS.map(hex => {
-      const swatch = document.createElement("button");
-      swatch.type = "button";
-      swatch.className = "color-swatch-btn";
-      swatch.style.backgroundColor = hex;
-      swatch.title = hex;
-      swatch.setAttribute("aria-label", t("ui.selectColorAria", { hex }));
-      swatch.addEventListener("click", () => {
-        setPlotColor(hex);
+      const swatchEls = PRESET_COLORS.map(hex => {
+        const swatch = document.createElement("button");
+        swatch.type = "button";
+        swatch.className = "color-swatch-btn";
+        swatch.style.backgroundColor = hex;
+        swatch.title = hex;
+        swatch.setAttribute("aria-label", t("ui.selectColorAria", { hex }));
+        swatch.addEventListener("click", () => {
+          setPlotColor(hex);
+        });
+        colorGroup.appendChild(swatch);
+        return { hex, el: swatch };
       });
-      colorGroup.appendChild(swatch);
-      return { hex, el: swatch };
-    });
 
-    function setPlotColor(hex) {
-      params.plotColor = hex;
-      if (activeTopic && activeTopic.animated) {
-        committedSimParams.plotColor = hex;
-        if (paramTabs[activeTabIndex] && paramTabs[activeTabIndex].committedParams) {
-          paramTabs[activeTabIndex].committedParams.plotColor = hex;
+      function setPlotColor(hex) {
+        params.plotColor = hex;
+        if (activeTopic && activeTopic.animated) {
+          committedSimParams.plotColor = hex;
+          if (paramTabs[activeTabIndex] && paramTabs[activeTabIndex].committedParams) {
+            paramTabs[activeTabIndex].committedParams.plotColor = hex;
+          }
         }
+        colorInput.value = hex;
+        if (activeTabIndex === 0) {
+          savePlotColor(activeTopic, hex);
+        }
+        swatchEls.forEach(({ hex: h, el }) => {
+          el.classList.toggle("active", h.toLowerCase() === hex.toLowerCase());
+        });
+        if (paramTabsBar) {
+          const activeDot = paramTabsBar.querySelector(".param-tab.active .param-tab-dot");
+          if (activeDot) {
+            activeDot.style.backgroundColor = hex;
+          }
+        }
+        renderCanvasFormulas();
+        requestRender();
       }
-      colorInput.value = hex;
-      if (activeTabIndex === 0) {
-        savePlotColor(activeTopic, hex);
-      }
-      swatchEls.forEach(({ hex: h, el }) => {
-        el.classList.toggle("active", h.toLowerCase() === hex.toLowerCase());
+
+      colorInput.addEventListener("input", () => {
+        setPlotColor(colorInput.value);
       });
-      if (paramTabsBar) {
-        const activeDot = paramTabsBar.querySelector(".param-tab.active .param-tab-dot");
-        if (activeDot) {
-          activeDot.style.backgroundColor = hex;
-        }
-      }
-      renderCanvasFormulas();
-      requestRender();
+
+      colorGroup.appendChild(colorInput);
+      colorRow.appendChild(colorLabel);
+      colorRow.appendChild(colorGroup);
+      slidersContainer.appendChild(colorRow);
+
+      setPlotColor(params.plotColor);
     }
-
-    colorInput.addEventListener("input", () => {
-      setPlotColor(colorInput.value);
-    });
-
-    colorGroup.appendChild(colorInput);
-    colorRow.appendChild(colorLabel);
-    colorRow.appendChild(colorGroup);
-    slidersContainer.appendChild(colorRow);
-
-    setPlotColor(params.plotColor);
   }
 
   function renderCanvasFormulas() {
     if (!canvasFormulaOverlay || !activeTopic) return;
-    if (typeof activeTopic.getFormulaLatex !== "function") {
+    if (activeTopic.hideCanvasLegend || typeof activeTopic.getFormulaLatex !== "function") {
       canvasFormulaOverlay.innerHTML = "";
+      canvasFormulaOverlay.style.display = activeTopic.hideCanvasLegend ? "none" : "";
       lastCanvasFormulaKey = "";
       return;
     }
+    canvasFormulaOverlay.style.display = "";
 
     const multi = supportsMultiTabs(activeTopic) && paramTabs.length > 1;
     const entries = supportsMultiTabs(activeTopic)
@@ -2165,7 +2522,7 @@
   }
   if (zoomResetBtn) {
     zoomResetBtn.addEventListener("click", () => {
-      if (panMode !== null) return;
+      if (!canPanAndZoom(activeTopic) || panMode !== null) return;
       resetView();
     });
   }
@@ -2186,7 +2543,7 @@
   }
 
   canvas.addEventListener("wheel", (e) => {
-    if (!supportsCoordinateZoom(activeTopic)) return;
+    if (!canPanAndZoom(activeTopic)) return;
     e.preventDefault();
 
     // Prevent wheel/trackpad pan or zoom while an active mouse/touch gesture is running
@@ -2346,7 +2703,7 @@
       let bestDist = Infinity;
       for (const h of handles) {
         if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.y)) continue;
-        if (!showLabelsAndPoint && activeTopic.id === "circle-explorer" && h.id === "point") continue;
+        if (!showLabelsAndPoint && !activeTopic.alwaysShowPoint && activeTopic.id === "circle-explorer" && h.id === "point") continue;
         if (idx !== activeTabIndex && h.id === "radius") continue;
         const px = cx + h.x * scale;
         const py = cy - h.y * scale;
@@ -2452,19 +2809,19 @@
   }
 
   canvas.addEventListener("contextmenu", (e) => {
-    if (supportsCoordinateZoom(activeTopic)) {
+    if (canPanAndZoom(activeTopic)) {
       e.preventDefault();
     }
   });
 
   canvas.addEventListener("mousedown", (e) => {
-    if (e.button === 1 && supportsCoordinateZoom(activeTopic)) {
+    if (e.button === 1 && canPanAndZoom(activeTopic)) {
       e.preventDefault();
     }
   });
 
   canvas.addEventListener("auxclick", (e) => {
-    if ((e.button === 1 || e.button === 2) && supportsCoordinateZoom(activeTopic)) {
+    if ((e.button === 1 || e.button === 2) && canPanAndZoom(activeTopic)) {
       e.preventDefault();
     }
   });
@@ -2478,6 +2835,7 @@
     if (e.pointerType === "touch") {
       activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activeTouches.size >= 2) {
+        if (!canPanAndZoom(activeTopic)) return;
         pointEditorCtrl.close();
         draggingTabIndex = -1;
         draggingHandleId = null;
@@ -2613,7 +2971,7 @@
 
         const activeTab = paramTabs[activeTabIndex];
         if (
-          showLabelsAndPoint &&
+          (showLabelsAndPoint || activeTopic.alwaysShowPoint) &&
           activeTab &&
           typeof activeTopic.snapToInteractiveCurve === "function"
         ) {
@@ -2633,7 +2991,8 @@
               snap.x,
               snap.y,
               activeTab.params,
-              viewState
+              viewState,
+              { snapToGrid: snapPointToGrid }
             );
             if (res && res.paramsChanged) {
               refreshAllParamUI();
@@ -2718,6 +3077,7 @@
 
     // Desktop / pen: RMB or MMB pans the coordinate system
     if (e.button === 2 || e.button === 1) {
+      if (!canPanAndZoom(activeTopic)) return;
       e.preventDefault();
       lastAnchorTap = null;
       pointEditorCtrl.close();
@@ -2864,7 +3224,7 @@
 
       const activeTab = paramTabs[activeTabIndex];
       if (
-        showLabelsAndPoint &&
+        (showLabelsAndPoint || activeTopic.alwaysShowPoint) &&
         activeTab &&
         typeof activeTopic.snapToInteractiveCurve === "function"
       ) {
@@ -2884,7 +3244,8 @@
             snap.x,
             snap.y,
             activeTab.params,
-            viewState
+            viewState,
+            { snapToGrid: snapPointToGrid }
           );
           if (res && res.paramsChanged) {
             refreshAllParamUI();
@@ -3251,7 +3612,8 @@
       const nextLabelHovered = nextHovered === -1 ? findLabelAtScreenPos(mx, my) : -1;
       let nextHoverCurve = null;
       if (
-        showLabelsAndPoint &&
+        (showLabelsAndPoint || activeTopic.alwaysShowPoint) &&
+        !activeTopic.disableHoverCurvePoint &&
         nextHovered === -1 &&
         nextLabelHovered === -1 &&
         e.pointerType !== "touch" &&
@@ -3270,7 +3632,12 @@
             snapToGrid: snapPointToGrid
           });
           if (snap) {
-            nextHoverCurve = { x: snap.x, y: snap.y, tabIndex: activeTabIndex };
+            nextHoverCurve = {
+              x: snap.x,
+              y: snap.y,
+              labelText: snap.hoverLabel || undefined,
+              tabIndex: activeTabIndex
+            };
           }
         }
       }
@@ -3280,6 +3647,7 @@
         (hoverCurvePoint &&
           nextHoverCurve &&
           (hoverCurvePoint.tabIndex !== nextHoverCurve.tabIndex ||
+            hoverCurvePoint.labelText !== nextHoverCurve.labelText ||
             Math.abs(hoverCurvePoint.x - nextHoverCurve.x) > 1e-7 ||
             Math.abs(hoverCurvePoint.y - nextHoverCurve.y) > 1e-7));
 
@@ -3524,9 +3892,10 @@
     pointHitTargets = {};
     canvasEngine.setPointHitTargetsMap(pointHitTargets);
     if (typeof canvasEngine.setAnnotationVisibility === "function") {
+      const alwaysShow = Boolean(activeTopic && activeTopic.alwaysShowPoint);
       canvasEngine.setAnnotationVisibility({
-        showPoint: showLabelsAndPoint,
-        showLabels: showLabelsAndPoint
+        showPoint: alwaysShow || showLabelsAndPoint,
+        showLabels: alwaysShow || showLabelsAndPoint
       });
     }
     if (typeof canvasEngine.clearPlacedLabels === "function") {
@@ -3672,6 +4041,7 @@
         canvasEngine.renderHoverCurvePoint(ctx, width, height, {
           x: hoverCurvePoint.x,
           y: hoverCurvePoint.y,
+          labelText: hoverCurvePoint.labelText,
           color: activeTab.params.plotColor || canvasEngine.DEFAULT_PLOT_COLOR,
           view: viewState
         });
@@ -3858,21 +4228,25 @@
     if (isInteractiveInputTarget(e.target)) return;
 
     if (e.key === "+" || e.key === "=") {
+      if (!canPanAndZoom(activeTopic)) return;
       e.preventDefault();
       if (panMode === null) zoomAt(canvasEngine.ZOOM_STEP_FACTOR);
       return;
     }
     if (e.key === "-" || e.key === "_") {
+      if (!canPanAndZoom(activeTopic)) return;
       e.preventDefault();
       if (panMode === null) zoomAt(1 / canvasEngine.ZOOM_STEP_FACTOR);
       return;
     }
     if (e.key === "0") {
+      if (!canPanAndZoom(activeTopic)) return;
       e.preventDefault();
       if (panMode === null) resetView();
       return;
     }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+      if (!canPanAndZoom(activeTopic)) return;
       e.preventDefault();
       const step = e.shiftKey ? 120 : 40;
       const dx = e.key === "ArrowLeft" ? step : e.key === "ArrowRight" ? -step : 0;
@@ -3885,12 +4259,12 @@
       return;
     }
     const lowerKey = e.key.toLowerCase();
-    if (lowerKey === "g" && supportsTransformGizmo(activeTopic)) {
+    if (lowerKey === "g" && supportsAnnotationToggles(activeTopic) && supportsTransformGizmo(activeTopic)) {
       e.preventDefault();
       setShowTransformGizmo(!showTransformGizmo);
       return;
     }
-    if (lowerKey === "l") {
+    if (lowerKey === "l" && supportsAnnotationToggles(activeTopic)) {
       e.preventDefault();
       setShowLabelsAndPoint(!showLabelsAndPoint);
     }

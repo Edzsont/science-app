@@ -75,6 +75,10 @@ window.LabI18n.registerLocale("hu", {
     removeTabTitle: "{label} eltávolítása",
     paramValueAria: "{label} értéke",
     plotColor: "Görbe színe",
+    angleUnitAria: "Szög mértékegysége",
+    insertPiTitle: "π beillesztése (radián)",
+    insertPiAria: "π beillesztése a szög mezőbe",
+    piPresetsAria: "Gyors π szögértékek",
     customColorAria: "Egyéni görbeszín",
     selectColorAria: "Szín kiválasztása: {hex}",
     pointXAria: "Pont x koordinátája",
@@ -184,7 +188,28 @@ window.LabI18n.registerLocale("hu", {
     vectorAngle: "Irányszög: φ = {deg}° ({rad} rad)",
     vectorUnit: "Egységvektor: û = ({ux}; {uy})",
     vectorZeroUnit: "Egységvektor: nincs (nullvektor)",
-    vectorOverlay: "v = ({vx}; {vy}) | |v| = {mag} | φ = {deg}°"
+    vectorOverlay: "v = ({vx}; {vy}) | |v| = {mag} | φ = {deg}°",
+    unitCircleAngle: "Szög: α = {deg}° ({rad} rad{piSuffix})",
+    unitCircleCos: "cos(α) = x = {val}",
+    unitCircleSin: "sin(α) = y = {val}",
+    unitCircleTan: "tan(α) = sin(α)/cos(α) = {val}",
+    unitCircleTanUndefined: "tan(α): nem értelmezett (cos α = 0)",
+    unitCircleIdentity: "Azonosság: cos²(α) + sin²(α) = {val}",
+    unitCircleQuadrant: "Helyzet: {loc}",
+    unitCircleOverlay: "α = {angle} | cos(α) = {cos} | sin(α) = {sin}",
+    unitCircleReadoutInput: "Bemenet",
+    unitCircleReadoutNegative: "Negatív",
+    unitCircleReadoutPositive: "Pozitív",
+    unitCircleReadoutSmallestDeg: "Legkisebb (0°–360°)",
+    unitCircleReadoutSmallestRad: "Legkisebb (0–2π)",
+    quadrantI: "I. síknegyed",
+    quadrantII: "II. síknegyed",
+    quadrantIII: "III. síknegyed",
+    quadrantIV: "IV. síknegyed",
+    axisPosX: "+x tengely",
+    axisPosY: "+y tengely",
+    axisNegX: "-x tengely",
+    axisNegY: "-y tengely"
   },
   physics: {
     maxHeight: "Maximális magasság: {val} m",
@@ -305,6 +330,13 @@ window.LabI18n.registerLocale("hu", {
         freqF: "f - frekvencia",
         phi: "φ - fáziseltolás",
         c: "c - függőleges eltolás"
+      }
+    },
+    "unit-circle": {
+      title: "Egységkör (sin és cos)",
+      description: "Húzd a pontot az egységkörön, vagy állítsd az α szöget (fokban vagy radiánban), és figyeld meg a cos(α) és sin(α) értékek változását.",
+      sliders: {
+        angle: "α - szög"
       }
     },
     "sin-explorer": {

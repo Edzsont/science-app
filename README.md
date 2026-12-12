@@ -43,6 +43,7 @@ An interactive, zero-build-step vanilla HTML, CSS, and JavaScript web applicatio
 │   ├── math-geometry-circle.js
 │   ├── math-geometry-vector.js
 │   ├── math-trig-helpers.js     # Shared trigonometric/wave controls & frequency/phase helpers
+│   ├── math-trig-unit-circle.js
 │   ├── math-trig-sin.js
 │   ├── math-trig-cos.js
 │   ├── math-trig-tan.js

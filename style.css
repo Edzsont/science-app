@@ -622,6 +622,10 @@ body {
   flex-shrink: 0;
 }
 
+.overlay-readout:empty {
+  display: none;
+}
+
 .canvas-formula-overlay {
   margin-left: auto;
   display: flex;
@@ -1194,6 +1198,41 @@ body {
   border-color: var(--danger);
 }
 
+.param-num-input-expr {
+  width: 78px;
+}
+
+.pi-insert-btn {
+  height: 26px;
+  min-width: 28px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--primary);
+  font-family: "KaTeX_Math", "Cambria Math", "Times New Roman", Georgia, serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+
+.pi-insert-btn:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.pi-insert-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .param-unit {
   font-size: 0.78rem;
   color: var(--text-muted);
@@ -1205,6 +1244,137 @@ input[type="range"] {
   width: 100%;
   accent-color: var(--primary);
   cursor: pointer;
+}
+
+.pi-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.pi-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  min-width: 30px;
+  padding: 3px 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-family: monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.1;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+
+.pi-preset-btn:hover:not(.active) {
+  border-color: var(--primary);
+  color: var(--text);
+}
+
+.pi-preset-btn.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.pi-preset-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.math-frac {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  vertical-align: middle;
+  line-height: 1;
+}
+
+.math-frac-sign {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.math-frac-body {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.math-frac-num,
+.math-frac-den {
+  display: block;
+  padding: 0 2px;
+  font-size: 0.72rem;
+  line-height: 1.05;
+  text-align: center;
+}
+
+.math-frac-bar {
+  display: block;
+  width: 100%;
+  min-width: 12px;
+  height: 1px;
+  margin: 2px 0;
+  background: currentColor;
+  opacity: 0.85;
+}
+
+.angle-readout-list {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.angle-readout-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.angle-readout-row + .angle-readout-row {
+  border-top: 1px solid var(--border);
+}
+
+.angle-readout-label {
+  color: var(--text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.angle-readout-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  color: var(--text);
+  font-family: monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.angle-readout-suffix {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: 0.76rem;
 }
 
 /* Segmented Toggle Switch */
@@ -1253,6 +1423,26 @@ input[type="range"] {
 .toggle-option-btn.active {
   background: var(--primary);
   color: var(--on-primary);
+}
+
+.unit-switch-group {
+  border-radius: 6px;
+  padding: 2px;
+  gap: 1px;
+}
+
+.unit-option-btn {
+  border: none;
+  cursor: pointer;
+  font-size: 0.78rem;
+  padding: 3px 8px;
+  border-radius: 4px;
+  line-height: 1.15;
+}
+
+.unit-option-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 
 /* Color Selector Control */

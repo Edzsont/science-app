@@ -370,6 +370,15 @@
     placedAnchorCircles = [];
   }
 
+  function registerAnchorCircle(px, py, radius) {
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+    placedAnchorCircles.push({
+      px,
+      py,
+      r: Number.isFinite(radius) ? radius : 8
+    });
+  }
+
   function setHudAvoidRects(rects) {
     hudAvoidRects = Array.isArray(rects) ? rects : [];
   }
@@ -647,7 +656,9 @@
     ctx.arc(px, py, 3.6, 0, Math.PI * 2);
     ctx.fill();
 
-    const labelText = `(${formatPointNumber(opts.x, zoom)}; ${formatPointNumber(opts.y, zoom)})`;
+    const labelText = opts.labelText
+      ? String(opts.labelText)
+      : `(${formatPointNumber(opts.x, zoom)}; ${formatPointNumber(opts.y, zoom)})`;
     ctx.font = "600 11px monospace";
     const textWidth = ctx.measureText(labelText).width;
     const padX = 6;
@@ -1238,6 +1249,7 @@
     setPointHitTargetsMap,
     getPointHitTargetsMap: () => activeHitTargets,
     clearPlacedLabels,
+    registerAnchorCircle,
     setHudAvoidRects,
     setAnnotationVisibility,
     getAnnotationVisibility,

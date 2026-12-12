@@ -27,8 +27,19 @@
     return clean.toFixed(d);
   }
 
+  function normalizeMathExpression(raw) {
+    let s = String(raw || "").trim().replace(/,/g, ".").replace(/π/g, "pi");
+    if (!s) return "";
+    s = s.replace(/\bpi\b/gi, "pi");
+    // Insert implicit '*' between number/decimal/closing-paren and 'pi'/'(', or after 'pi' before digit/'('/'pi'
+    s = s.replace(/(\d|\.)\s*(pi|\()/gi, "$1*$2");
+    s = s.replace(/\)\s*(pi|\(|\d)/gi, ")*$1");
+    s = s.replace(/\bpi\s*(?=\d|\(|pi\b)/gi, "pi*");
+    return s;
+  }
+
   function parseNumericInput(raw) {
-    const normalized = String(raw || "").trim().replace(/,/g, ".");
+    const normalized = normalizeMathExpression(raw);
     if (!normalized) return NaN;
     let parsed = Number(normalized);
     if (Number.isNaN(parsed) && window.math) {

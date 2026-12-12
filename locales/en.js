@@ -75,6 +75,10 @@ window.LabI18n.registerLocale("en", {
     removeTabTitle: "Remove {label}",
     paramValueAria: "{label} value",
     plotColor: "Plot color",
+    angleUnitAria: "Angle unit",
+    insertPiTitle: "Insert π (radians)",
+    insertPiAria: "Insert pi into angle input",
+    piPresetsAria: "Quick pi angle presets",
     customColorAria: "Custom plot color",
     selectColorAria: "Select color {hex}",
     pointXAria: "Point x coordinate",
@@ -184,7 +188,28 @@ window.LabI18n.registerLocale("en", {
     vectorAngle: "Direction angle: φ = {deg}° ({rad} rad)",
     vectorUnit: "Unit vector: û = ({ux}; {uy})",
     vectorZeroUnit: "Unit vector: undefined (zero vector)",
-    vectorOverlay: "v = ({vx}; {vy}) | |v| = {mag} | φ = {deg}°"
+    vectorOverlay: "v = ({vx}; {vy}) | |v| = {mag} | φ = {deg}°",
+    unitCircleAngle: "Angle: α = {deg}° ({rad} rad{piSuffix})",
+    unitCircleCos: "cos(α) = x = {val}",
+    unitCircleSin: "sin(α) = y = {val}",
+    unitCircleTan: "tan(α) = sin(α)/cos(α) = {val}",
+    unitCircleTanUndefined: "tan(α): undefined (cos α = 0)",
+    unitCircleIdentity: "Identity: cos²(α) + sin²(α) = {val}",
+    unitCircleQuadrant: "Location: {loc}",
+    unitCircleOverlay: "α = {angle} | cos(α) = {cos} | sin(α) = {sin}",
+    unitCircleReadoutInput: "Input",
+    unitCircleReadoutNegative: "Negative",
+    unitCircleReadoutPositive: "Positive",
+    unitCircleReadoutSmallestDeg: "Smallest (0°–360°)",
+    unitCircleReadoutSmallestRad: "Smallest (0–2π)",
+    quadrantI: "Quadrant I",
+    quadrantII: "Quadrant II",
+    quadrantIII: "Quadrant III",
+    quadrantIV: "Quadrant IV",
+    axisPosX: "+x axis",
+    axisPosY: "+y axis",
+    axisNegX: "-x axis",
+    axisNegY: "-y axis"
   },
   physics: {
     maxHeight: "Max Height: {val} m",
@@ -305,6 +330,13 @@ window.LabI18n.registerLocale("en", {
         freqF: "f - frequency",
         phi: "φ - phase",
         c: "c - vertical shift"
+      }
+    },
+    "unit-circle": {
+      title: "Unit Circle (sin & cos)",
+      description: "Drag the point on the unit circle or adjust the angle α (in degrees or radians) to see how cos(α) and sin(α) change.",
+      sliders: {
+        angle: "α - angle"
       }
     },
     "sin-explorer": {
