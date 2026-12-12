@@ -14,7 +14,7 @@
   }
 
   function getNiceGridStep(scalePx) {
-    const minPx = 48;
+    const minPx = 24;
     const raw = minPx / Math.max(scalePx, 1);
     const mag = Math.pow(10, Math.floor(Math.log10(raw)));
     const norm = raw / mag;
@@ -36,7 +36,7 @@
   }
 
   function getNicePiGridStep(scalePx) {
-    const minPx = 48;
+    const minPx = 24;
     const rawPi = minPx / (Math.max(scalePx, 1) * Math.PI);
     if (rawPi <= 1) {
       let den = 1;
@@ -184,41 +184,50 @@
       ctx.font = "11px monospace";
 
       const xLabelY = Math.min(Math.max(cy + 14, 14), height - 6);
-      if (isPiX) {
-        ctx.textAlign = "center";
-        let lastXLabelRight = -Infinity;
-        for (let k = kXStart; k <= kXEnd; k++) {
-          if (k === 0) continue;
-          const ux = k * stepX;
-          const px = cx + ux * scale;
-          if (px <= 22 || px >= width - 22) continue;
-          const label = formatPiTick(k, piStepX.num, piStepX.den);
-          const halfW = ctx.measureText(label).width * 0.5;
-          if (px - halfW < lastXLabelRight + 6) continue;
-          ctx.fillText(label, px, xLabelY);
-          lastXLabelRight = px + halfW;
-        }
-        ctx.textAlign = "left";
-      } else {
-        for (let k = kXStart; k <= kXEnd; k++) {
-          const ux = k * stepX;
-          if (Math.abs(ux) < stepX * 1e-4) continue;
-          const px = cx + ux * scale;
-          if (px > 18 && px < width - 18) {
-            ctx.fillText(formatAxisTick(ux), px - 8, xLabelY);
-          }
-        }
+      ctx.textAlign = "center";
+      const stepPxX = stepX * scale;
+      let maxTickW = 0;
+      for (let k = kXStart; k <= kXEnd; k++) {
+        if (k === 0) continue;
+        const ux = k * stepX;
+        if (!isPiX && Math.abs(ux) < stepX * 1e-4) continue;
+        const px = cx + ux * scale;
+        if (px <= 18 || px >= width - 18) continue;
+        const lbl = isPiX ? formatPiTick(k, piStepX.num, piStepX.den) : formatAxisTick(ux);
+        const w = ctx.measureText(lbl).width;
+        if (w > maxTickW) maxTickW = w;
       }
+      const xLabelStride =
+        maxTickW + 8 <= stepPxX ? 1 :
+        maxTickW + 8 <= stepPxX * 2 ? 2 :
+        maxTickW + 8 <= stepPxX * 5 ? 5 : 10;
+
+      let lastXLabelRight = -Infinity;
+      for (let k = kXStart; k <= kXEnd; k++) {
+        if (k === 0 || k % xLabelStride !== 0) continue;
+        const ux = k * stepX;
+        if (!isPiX && Math.abs(ux) < stepX * 1e-4) continue;
+        const px = cx + ux * scale;
+        if (px <= 18 || px >= width - 18) continue;
+        const label = isPiX ? formatPiTick(k, piStepX.num, piStepX.den) : formatAxisTick(ux);
+        const halfW = ctx.measureText(label).width * 0.5;
+        if (px - halfW < lastXLabelRight + 6) continue;
+        ctx.fillText(label, px, xLabelY);
+        lastXLabelRight = px + halfW;
+      }
+      ctx.textAlign = "left";
 
       const yLabelX = Math.min(Math.max(cx + 6, 6), isPiY ? width - 44 : width - 38);
+      let lastYLabelPy = Infinity;
       for (let k = kYStart; k <= kYEnd; k++) {
         if (isPiY && k === 0) continue;
         const uy = k * stepY;
         if (!isPiY && Math.abs(uy) < stepY * 1e-4) continue;
         const py = cy - uy * scale;
-        if (py > 14 && py < height - 10) {
+        if (py > 14 && py < height - 10 && Math.abs(py - lastYLabelPy) >= 14) {
           const label = isPiY ? formatPiTick(k, piStepY.num, piStepY.den) : formatAxisTick(uy);
           ctx.fillText(label, yLabelX, py + 4);
+          lastYLabelPy = py;
         }
       }
       ctx.restore();

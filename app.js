@@ -925,7 +925,9 @@
   }
 
   function updateSnapGridToggleUI() {
-    const visible = supportsCoordinateZoom(activeTopic) && showLabelsAndPoint;
+    const visible =
+      supportsCoordinateZoom(activeTopic) &&
+      (showLabelsAndPoint || (supportsTransformGizmo(activeTopic) && showTransformGizmo));
     if (snapGridToggleBtn) {
       snapGridToggleBtn.style.display = visible ? "inline-flex" : "none";
       snapGridToggleBtn.classList.toggle("active", snapPointToGrid);
@@ -3042,7 +3044,17 @@
       const prevParams = { ...targetParams };
       const width = canvas.parentElement.clientWidth;
       const height = canvas.parentElement.clientHeight;
-      const res = gizmoModule.applyDrag(activeTopic, targetParams, width, height, viewState, gizmoDragState, mx, my);
+      const res = gizmoModule.applyDrag(
+        activeTopic,
+        targetParams,
+        width,
+        height,
+        viewState,
+        gizmoDragState,
+        mx,
+        my,
+        { snapToGrid: snapPointToGrid }
+      );
       if (res && res.paramsChanged) {
         if (activeTopic.animated) {
           hasPendingSimCommit = true;
@@ -3099,7 +3111,8 @@
           worldX,
           worldY,
           tab.params,
-          viewState
+          viewState,
+          { snapToGrid: snapPointToGrid }
         );
         if (res && res.paramsChanged) {
           refreshAllParamUI();

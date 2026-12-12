@@ -156,21 +156,35 @@
     if (handleId === "anchor") {
       const startOmega = getOmega(info.startParams);
       if (Math.abs(startOmega) >= 1e-6) {
-        p.phi = info.snapCoord(info.startParams.phi - startOmega * info.dxWorld, 0.02);
+        if (info.snapToGrid) {
+          const startAx = -(Number(info.startParams.phi) || 0) / startOmega;
+          const nextAx = info.snapGridX(startAx + info.dxWorld);
+          const nextPhi = Number((-startOmega * nextAx).toFixed(6));
+          p.phi = Object.is(nextPhi, -0) || Math.abs(nextPhi) < 1e-9 ? 0 : nextPhi;
+        } else {
+          p.phi = info.snapCoord(info.startParams.phi - startOmega * info.dxWorld, 0.02);
+        }
       }
-      p.c = info.snapCoord(info.startParams.c + info.dyWorld);
+      p.c = info.snapShiftY((Number(info.startParams.c) || 0) + info.dyWorld);
       return { paramsChanged: true };
     }
     if (handleId === "shiftX") {
       const startOmega = getOmega(info.startParams);
       if (Math.abs(startOmega) >= 1e-6) {
-        p.phi = info.snapCoord(info.startParams.phi - startOmega * info.dxWorld, 0.02);
+        if (info.snapToGrid) {
+          const startAx = -(Number(info.startParams.phi) || 0) / startOmega;
+          const nextAx = info.snapGridX(startAx + info.dxWorld);
+          const nextPhi = Number((-startOmega * nextAx).toFixed(6));
+          p.phi = Object.is(nextPhi, -0) || Math.abs(nextPhi) < 1e-9 ? 0 : nextPhi;
+        } else {
+          p.phi = info.snapCoord(info.startParams.phi - startOmega * info.dxWorld, 0.02);
+        }
         return { paramsChanged: true };
       }
       return { paramsChanged: false };
     }
     if (handleId === "shiftY") {
-      p.c = info.snapCoord(info.startParams.c + info.dyWorld);
+      p.c = info.snapShiftY((Number(info.startParams.c) || 0) + info.dyWorld);
       return { paramsChanged: true };
     }
     if (handleId === "stretchY") {

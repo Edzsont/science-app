@@ -213,9 +213,17 @@
         { id: "point", x: pt.x, y: pt.y, hitRadius: 16, editableLabel: true }
       ];
     },
-    dragInteractiveHandle(handleId, worldX, worldY, p) {
+    dragInteractiveHandle(handleId, worldX, worldY, p, view, options) {
       const c = getCircleParams(p);
       if (handleId === "point") {
+        if (options && options.snapToGrid && typeof this.snapToInteractiveCurve === "function") {
+          const snapped = this.snapToInteractiveCurve(worldX, worldY, p, view, { snapToGrid: true });
+          if (snapped && Math.hypot(snapped.x - c.h, snapped.y - c.k) > 1e-6) {
+            const rawDeg = (Math.atan2(snapped.y - c.k, snapped.x - c.h) * 180) / Math.PI;
+            p.pointAngle = Number(normalizeDeg(rawDeg).toFixed(4));
+            return { paramsChanged: true };
+          }
+        }
         if (Math.hypot(worldX - c.h, worldY - c.k) > 1e-6) {
           const rawDeg = (Math.atan2(worldY - c.k, worldX - c.h) * 180) / Math.PI;
           p.pointAngle = Math.round(normalizeDeg(rawDeg) * 10) / 10;
@@ -250,16 +258,16 @@
     },
     applyTransformGizmo(handleId, info, p) {
       if (handleId === "anchor") {
-        p.h = info.snapCoord((Number(info.startParams.h) || 0) + info.dxWorld, 0.05);
-        p.k = info.snapCoord((Number(info.startParams.k) || 0) + info.dyWorld, 0.05);
+        p.h = info.snapShiftX((Number(info.startParams.h) || 0) + info.dxWorld, 0.05);
+        p.k = info.snapShiftY((Number(info.startParams.k) || 0) + info.dyWorld, 0.05);
         return { paramsChanged: true };
       }
       if (handleId === "shiftX") {
-        p.h = info.snapCoord((Number(info.startParams.h) || 0) + info.dxWorld, 0.05);
+        p.h = info.snapShiftX((Number(info.startParams.h) || 0) + info.dxWorld, 0.05);
         return { paramsChanged: true };
       }
       if (handleId === "shiftY") {
-        p.k = info.snapCoord((Number(info.startParams.k) || 0) + info.dyWorld, 0.05);
+        p.k = info.snapShiftY((Number(info.startParams.k) || 0) + info.dyWorld, 0.05);
         return { paramsChanged: true };
       }
       if (handleId === "stretchRay") {

@@ -208,11 +208,22 @@
         { id: "tip", x: v.vx, y: v.vy, hitRadius: 17, editableLabel: true }
       ];
     },
-    dragInteractiveHandle(handleId, worldX, worldY, p, view) {
+    dragInteractiveHandle(handleId, worldX, worldY, p, view, options) {
       if (handleId !== "tip") return { paramsChanged: false };
       const zoom = view && Number.isFinite(view.zoom) ? view.zoom : 1;
-      p.vx = snapCoord(worldX, zoom);
-      p.vy = snapCoord(worldY, zoom);
+      if (options && options.snapToGrid && window.LabCore && window.LabCore.canvas && typeof window.LabCore.canvas.getGridSteps === "function") {
+        const scale = 32 * zoom;
+        const { stepX, stepY } = window.LabCore.canvas.getGridSteps(scale, this);
+        const snapAxis = (v, step) => {
+          const clean = Number((Math.round(v / step) * step).toFixed(6));
+          return Object.is(clean, -0) || Math.abs(clean) < 1e-12 ? 0 : clean;
+        };
+        p.vx = snapAxis(worldX, stepX);
+        p.vy = snapAxis(worldY, stepY);
+      } else {
+        p.vx = snapCoord(worldX, zoom);
+        p.vy = snapCoord(worldY, zoom);
+      }
       syncFromCartesian(p);
       return { paramsChanged: true };
     },
@@ -269,18 +280,18 @@
     },
     applyTransformGizmo(handleId, info, p) {
       if (handleId === "anchor") {
-        p.vx = info.snapCoord((Number(info.startParams.vx) || 0) + info.dxWorld, 0.05);
-        p.vy = info.snapCoord((Number(info.startParams.vy) || 0) + info.dyWorld, 0.05);
+        p.vx = info.snapShiftX((Number(info.startParams.vx) || 0) + info.dxWorld, 0.05);
+        p.vy = info.snapShiftY((Number(info.startParams.vy) || 0) + info.dyWorld, 0.05);
         syncFromCartesian(p);
         return { paramsChanged: true };
       }
       if (handleId === "shiftX") {
-        p.vx = info.snapCoord((Number(info.startParams.vx) || 0) + info.dxWorld, 0.05);
+        p.vx = info.snapShiftX((Number(info.startParams.vx) || 0) + info.dxWorld, 0.05);
         syncFromCartesian(p);
         return { paramsChanged: true };
       }
       if (handleId === "shiftY") {
-        p.vy = info.snapCoord((Number(info.startParams.vy) || 0) + info.dyWorld, 0.05);
+        p.vy = info.snapShiftY((Number(info.startParams.vy) || 0) + info.dyWorld, 0.05);
         syncFromCartesian(p);
         return { paramsChanged: true };
       }

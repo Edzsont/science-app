@@ -134,17 +134,21 @@ window.registerTopic({
     };
   },
   applyTransformGizmo(handleId, info, p) {
+    const startAx = -(Number(info.startParams.b) || 0);
+    const startAy = Number(info.startParams.c) || 0;
     if (handleId === "anchor") {
-      p.b = info.snapCoord(info.startParams.b - info.dxWorld);
-      p.c = info.snapCoord(info.startParams.c + info.dyWorld);
+      const nextAx = info.snapShiftX(startAx + info.dxWorld);
+      p.b = nextAx === 0 ? 0 : Number((-nextAx).toFixed(6));
+      p.c = info.snapShiftY(startAy + info.dyWorld);
       return { paramsChanged: true };
     }
     if (handleId === "shiftX") {
-      p.b = info.snapCoord(info.startParams.b - info.dxWorld);
+      const nextAx = info.snapShiftX(startAx + info.dxWorld);
+      p.b = nextAx === 0 ? 0 : Number((-nextAx).toFixed(6));
       return { paramsChanged: true };
     }
     if (handleId === "shiftY") {
-      p.c = info.snapCoord(info.startParams.c + info.dyWorld);
+      p.c = info.snapShiftY(startAy + info.dyWorld);
       return { paramsChanged: true };
     }
     if (handleId === "stretchY") {

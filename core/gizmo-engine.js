@@ -18,6 +18,21 @@
     return Object.is(clean, -0) ? 0 : clean;
   }
 
+  function getGridSteps(scalePx, topic) {
+    const canvasEngine = window.LabCore && window.LabCore.canvas;
+    if (canvasEngine && typeof canvasEngine.getGridSteps === "function") {
+      return canvasEngine.getGridSteps(scalePx, topic);
+    }
+    return { stepX: 1, stepY: 1 };
+  }
+
+  function snapGridAxis(val, step) {
+    const s = Number.isFinite(step) && step > 0 ? step : 1;
+    const snapped = Math.round(val / s) * s;
+    const clean = Number(snapped.toFixed(6));
+    return Object.is(clean, -0) || Math.abs(clean) < 1e-12 ? 0 : clean;
+  }
+
   function adaptiveWorldStep(zoom, baseStep) {
     const z = Number.isFinite(zoom) ? zoom : 1;
     if (baseStep !== undefined && baseStep > 0) {
@@ -294,7 +309,7 @@
     };
   }
 
-  function applyDrag(topic, p, width, height, view, dragState, mx, my) {
+  function applyDrag(topic, p, width, height, view, dragState, mx, my, options) {
     if (!topic || typeof topic.applyTransformGizmo !== "function" || !dragState) {
       return { paramsChanged: false };
     }
@@ -306,6 +321,8 @@
     const dyWorld = worldY - dragState.startWorldY;
     const dxPx = mx - dragState.startScreenX;
     const dyPx = -(my - dragState.startScreenY); // +up, -down in math sense
+    const snapToGrid = Boolean(options && options.snapToGrid);
+    const { stepX: gridStepX, stepY: gridStepY } = getGridSteps(scale, topic);
 
     const info = {
       handleId: dragState.handleId,
@@ -318,8 +335,15 @@
       dyPx,
       scale,
       zoom,
+      snapToGrid,
+      gridStepX,
+      gridStepY,
       startParams: dragState.startParams,
-      snapCoord: (v, step) => snapStep(v, adaptiveWorldStep(zoom, step))
+      snapCoord: (v, step) => snapStep(v, adaptiveWorldStep(zoom, step)),
+      snapGridX: (v) => snapGridAxis(v, gridStepX),
+      snapGridY: (v) => snapGridAxis(v, gridStepY),
+      snapShiftX: (v, step) => snapToGrid ? snapGridAxis(v, gridStepX) : snapStep(v, adaptiveWorldStep(zoom, step)),
+      snapShiftY: (v, step) => snapToGrid ? snapGridAxis(v, gridStepY) : snapStep(v, adaptiveWorldStep(zoom, step))
     };
 
     const res = topic.applyTransformGizmo(dragState.handleId, info, p, view);

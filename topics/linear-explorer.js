@@ -154,21 +154,26 @@
       const startYA = startM * startXA + startB;
 
       if (handleId === "anchor") {
-        const nextXA = info.snapCoord(startXA + info.dxWorld);
-        const nextYA = info.snapCoord(startYA + info.dyWorld);
+        const nextXA = info.snapShiftX(startXA + info.dxWorld);
+        const nextYA = info.snapShiftY(startYA + info.dyWorld);
         p._gizmoAnchorX = nextXA;
         p.b = cleanB(nextYA - startM * nextXA);
         return { paramsChanged: true };
       }
       if (handleId === "shiftX") {
-        const nextXA = info.snapCoord(startXA + info.dxWorld);
+        const nextXA = info.snapShiftX(startXA + info.dxWorld);
         p._gizmoAnchorX = nextXA;
         p.b = cleanB(startYA - startM * nextXA);
         return { paramsChanged: true };
       }
       if (handleId === "shiftY") {
         p._gizmoAnchorX = startXA;
-        p.b = info.snapCoord(startB + info.dyWorld);
+        if (info.snapToGrid) {
+          const nextYA = info.snapGridY(startYA + info.dyWorld);
+          p.b = cleanB(nextYA - startM * startXA);
+        } else {
+          p.b = info.snapCoord(startB + info.dyWorld);
+        }
         return { paramsChanged: true };
       }
       if (handleId === "stretchY") {

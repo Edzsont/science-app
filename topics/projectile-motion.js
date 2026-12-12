@@ -292,16 +292,16 @@
     },
     applyTransformGizmo(handleId, info, p) {
       if (handleId === "anchor") {
-        p.x0 = info.snapCoord((Number(info.startParams.x0) || 0) + info.dxWorld, 0.5);
-        p.y0 = Math.max(0, info.snapCoord((Number(info.startParams.y0) || 0) + info.dyWorld, 0.5));
+        p.x0 = info.snapShiftX((Number(info.startParams.x0) || 0) + info.dxWorld, 0.5);
+        p.y0 = Math.max(0, info.snapShiftY((Number(info.startParams.y0) || 0) + info.dyWorld, 0.5));
         return { paramsChanged: true };
       }
       if (handleId === "shiftX") {
-        p.x0 = info.snapCoord((Number(info.startParams.x0) || 0) + info.dxWorld, 0.5);
+        p.x0 = info.snapShiftX((Number(info.startParams.x0) || 0) + info.dxWorld, 0.5);
         return { paramsChanged: true };
       }
       if (handleId === "shiftY") {
-        p.y0 = Math.max(0, info.snapCoord((Number(info.startParams.y0) || 0) + info.dyWorld, 0.5));
+        p.y0 = Math.max(0, info.snapShiftY((Number(info.startParams.y0) || 0) + info.dyWorld, 0.5));
         return { paramsChanged: true };
       }
       if (handleId === "stretchRay") {
