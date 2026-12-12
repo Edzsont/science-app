@@ -33,24 +33,24 @@ An interactive, zero-build-step vanilla HTML, CSS, and JavaScript web applicatio
 │   ├── en.js                    # English dictionary (default fallback)
 │   └── hu.js                    # Hungarian dictionary
 ├── topics/
-│   ├── linear-explorer.js
-│   ├── quadratic-explorer.js
-│   ├── sqrt-explorer.js
-│   ├── polynomial-explorer.js
-│   ├── reciprocal-explorer.js
-│   ├── circle-explorer.js
-│   ├── vector-explorer.js
-│   ├── exponential-explorer.js
-│   ├── logarithmic-explorer.js
-│   ├── trig-helpers.js          # Shared trigonometric/wave controls & frequency/phase helpers
-│   ├── sin-explorer.js
-│   ├── cos-explorer.js
-│   ├── tan-explorer.js
-│   ├── arcsin-explorer.js
-│   ├── arccos-explorer.js
-│   ├── arctan-explorer.js
-│   ├── projectile-motion.js
-│   └── lorentz-force.js
+│   ├── math-functions-linear.js
+│   ├── math-functions-quadratic.js
+│   ├── math-functions-sqrt.js
+│   ├── math-functions-polynomial.js
+│   ├── math-functions-reciprocal.js
+│   ├── math-functions-exponential.js
+│   ├── math-functions-logarithmic.js
+│   ├── math-geometry-circle.js
+│   ├── math-geometry-vector.js
+│   ├── math-trig-helpers.js     # Shared trigonometric/wave controls & frequency/phase helpers
+│   ├── math-trig-sin.js
+│   ├── math-trig-cos.js
+│   ├── math-trig-tan.js
+│   ├── math-trig-arcsin.js
+│   ├── math-trig-arccos.js
+│   ├── math-trig-arctan.js
+│   ├── physics-projectile.js
+│   └── physics-lorentz.js
 ├── archive/                     # Reserved for outdated local files moved rather than deleted
 ├── server.js                    # Minimal Express static server on port 3000
 └── package.json                 # Express dependency & Node syntax lint/start scripts
