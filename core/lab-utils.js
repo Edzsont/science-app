@@ -459,6 +459,7 @@
 
   function readCssVar(styles, name) {
     return styles ? styles.getPropertyValue(name).trim() : "";
+  }
 
   function formatCanvasVal(p, key, digits, opts) {
     const negate = Boolean(opts && opts.negate);

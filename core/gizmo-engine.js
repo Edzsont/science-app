@@ -1,6 +1,10 @@
 (function () {
   window.LabCore = window.LabCore || {};
 
+  function getThemeColors() {
+    return window.getLabThemeColors ? window.getLabThemeColors() : {};
+  }
+
   function getMetrics(width, height, view) {
     if (window.LabCore && window.LabCore.canvas && typeof window.LabCore.canvas.getCoordinateMetrics === "function") {
       return window.LabCore.canvas.getCoordinateMetrics(width, height, view);
@@ -435,8 +439,9 @@
     ctx.restore();
   }
 
-  function renderGizmoBadge(ctx, width, height, px, py, textOrTokens, color, isLight) {
+  function renderGizmoBadge(ctx, width, height, px, py, textOrTokens, color) {
     if (!textOrTokens) return;
+    const tc = getThemeColors();
     const canvasEngine = window.LabCore && window.LabCore.canvas;
     const baseFont = "600 11px monospace";
     const fracFont = "600 10.5px monospace";
@@ -504,7 +509,7 @@
     const opts = options || {};
     const hoveredId = opts.hoveredId || null;
     const draggingId = opts.draggingId || null;
-    const tc = window.getLabThemeColors ? window.getLabThemeColors() : {};
+    const tc = getThemeColors();
     const plotColor = (p && p.plotColor) || tc.defaultPlot;
     const cutoutColor = tc.gizmoCutout;
 

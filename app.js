@@ -2138,21 +2138,22 @@
       colorInput.value = params.plotColor;
       colorInput.setAttribute("aria-label", t("ui.customColorAria"));
 
-      const swatchEls = PRESET_COLORS.map(hex => {
+      const swatchEls = getPresetColors().map(hex => {
         const swatch = document.createElement("button");
         swatch.type = "button";
         swatch.className = "color-swatch-btn";
+        swatch.dataset.color = hex;
         swatch.style.backgroundColor = hex;
         swatch.title = hex;
         swatch.setAttribute("aria-label", t("ui.selectColorAria", { hex }));
         swatch.addEventListener("click", () => {
-          setPlotColor(hex);
+          setPlotColor(swatch.dataset.color || hex);
         });
         colorGroup.appendChild(swatch);
         return { hex, el: swatch };
       });
 
-      function setPlotColor(hex) {
+      function setPlotColor(hex, opts) {
         params.plotColor = hex;
         if (activeTopic && activeTopic.animated) {
           committedSimParams.plotColor = hex;
@@ -2161,11 +2162,12 @@
           }
         }
         colorInput.value = hex;
-        if (activeTabIndex === 0) {
+        if (activeTabIndex === 0 && !(opts && opts.skipSave)) {
           savePlotColor(activeTopic, hex);
         }
-        swatchEls.forEach(({ hex: h, el }) => {
-          el.classList.toggle("active", h.toLowerCase() === hex.toLowerCase());
+        swatchEls.forEach(item => {
+          const curHex = item.el.dataset.color || item.hex;
+          item.el.classList.toggle("active", curHex.toLowerCase() === hex.toLowerCase());
         });
         if (paramTabsBar) {
           const activeDot = paramTabsBar.querySelector(".param-tab.active .param-tab-dot");
@@ -2186,7 +2188,7 @@
       colorRow.appendChild(colorGroup);
       slidersContainer.appendChild(colorRow);
 
-      setPlotColor(params.plotColor);
+      setPlotColor(params.plotColor, { skipSave: true });
     }
   }
 
@@ -4208,6 +4210,7 @@
   // Theme Toggle (Light / Dark)
   function applyTheme(theme) {
     const next = theme === "light" ? "light" : "dark";
+    const prevPresets = getPresetColors();
     document.documentElement.dataset.theme = next;
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
@@ -4217,6 +4220,61 @@
       themeToggleBtn.querySelectorAll("[data-theme-opt]").forEach(el => {
         el.classList.toggle("active", el.dataset.themeOpt === next);
       });
+    }
+    const nextPresets = getPresetColors();
+    if (prevPresets.length > 0 && nextPresets.length === prevPresets.length) {
+      const colorMap = new Map();
+      prevPresets.forEach((oldHex, idx) => {
+        if (oldHex && nextPresets[idx] && oldHex.toLowerCase() !== nextPresets[idx].toLowerCase()) {
+          colorMap.set(oldHex.toLowerCase(), nextPresets[idx]);
+        }
+      });
+      const remapColor = c => (c ? colorMap.get(String(c).toLowerCase()) || c : c);
+      if (colorMap.size > 0) {
+        if (params && params.plotColor) params.plotColor = remapColor(params.plotColor);
+        if (committedSimParams && committedSimParams.plotColor) {
+          committedSimParams.plotColor = remapColor(committedSimParams.plotColor);
+        }
+        paramTabs.forEach(tab => {
+          if (tab.params && tab.params.plotColor) {
+            tab.params.plotColor = remapColor(tab.params.plotColor);
+          }
+          if (tab.committedParams && tab.committedParams.plotColor) {
+            tab.committedParams.plotColor = remapColor(tab.committedParams.plotColor);
+          }
+        });
+        if (activeTopic && activeTopic.id) {
+          try {
+            const savedKey = COLOR_STORAGE_PREFIX + activeTopic.id;
+            const savedColor = localStorage.getItem(savedKey);
+            if (savedColor && colorMap.has(savedColor.toLowerCase())) {
+              localStorage.setItem(savedKey, colorMap.get(savedColor.toLowerCase()));
+            }
+          } catch (_) {}
+        }
+      }
+    }
+    if (slidersContainer) {
+      const swatches = slidersContainer.querySelectorAll(".color-swatch-btn");
+      swatches.forEach((swatch, idx) => {
+        const hex = nextPresets[idx];
+        if (!hex) return;
+        swatch.dataset.color = hex;
+        swatch.style.backgroundColor = hex;
+        swatch.title = hex;
+        swatch.setAttribute("aria-label", t("ui.selectColorAria", { hex }));
+        const curColor = (params && params.plotColor) || "";
+        swatch.classList.toggle("active", hex.toLowerCase() === curColor.toLowerCase());
+      });
+      const colorInputEl = slidersContainer.querySelector(".param-color-input");
+      if (colorInputEl && params && params.plotColor) {
+        colorInputEl.value = params.plotColor;
+      }
+    }
+    if (activeTopic) {
+      renderParamTabs();
+      renderCanvasFormulas();
+      pointEditorCtrl.position();
     }
     requestRender();
   }

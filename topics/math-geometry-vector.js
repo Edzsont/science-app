@@ -326,9 +326,6 @@
       const emphasized = Boolean(hoveredHandleId === "tip" || draggingHandleId === "tip");
       const tc = window.getLabThemeColors();
       const plotColor = (p && p.plotColor) || this.defaultColor;
-      const isLight =
-        typeof document !== "undefined" &&
-        document.documentElement.dataset.theme === "light";
 
       const v = getVectorMetrics(p);
       const tipPx = cx + v.vx * scale;

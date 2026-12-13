@@ -378,9 +378,6 @@
   function drawBadge(ctx, width, height, px, py, text, color, opts) {
     const canvasEngine = window.LabCore && window.LabCore.canvas;
     if (!canvasEngine || typeof canvasEngine.placeNonOverlappingLabelBox !== "function") return;
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
 
     const baseFont = "600 11px monospace";
     ctx.save();
@@ -645,10 +642,6 @@
       const isActive = !options || options.isActive !== false;
       const hoveredHandleId = options && options.hoveredHandleId;
       const draggingHandleId = options && options.draggingHandleId;
-      const isLight =
-        typeof document !== "undefined" &&
-        document.documentElement.dataset.theme === "light";
-
       const tc = window.getLabThemeColors();
       const plotColor = (p && p.plotColor) || this.defaultColor;
       const cosColor = tc.presetPlots[3];
@@ -666,7 +659,7 @@
       ctx.arc(cx, cy, scale, 0, Math.PI * 2);
       if (isActive) {
         ctx.fillStyle = plotColor;
-        ctx.globalAlpha = isLight ? 0.045 : 0.065;
+        ctx.globalAlpha = tc.isLight ? 0.045 : 0.065;
         ctx.fill();
       }
       ctx.strokeStyle = plotColor;
@@ -702,7 +695,7 @@
             ctx.arc(cx, cy, arcR, 0, -arcRad, arcRad > 0);
             ctx.closePath();
             ctx.fillStyle = plotColor;
-            ctx.globalAlpha = isLight ? 0.14 : 0.18;
+            ctx.globalAlpha = tc.isLight ? 0.14 : 0.18;
             ctx.fill();
 
             ctx.beginPath();

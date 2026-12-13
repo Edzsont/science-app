@@ -398,9 +398,6 @@
       const draggingHandleId = options && options.draggingHandleId;
       const tc = window.getLabThemeColors();
       const plotColor = (p && p.plotColor) || this.defaultColor;
-      const isLight =
-        typeof document !== "undefined" &&
-        document.documentElement.dataset.theme === "light";
 
       const c = getCircleParams(p);
       const pt = getPointOnCircle(p);
@@ -417,7 +414,7 @@
       ctx.arc(centerPx, centerPy, radiusPx, 0, Math.PI * 2);
       if (isActive) {
         ctx.fillStyle = plotColor;
-        ctx.globalAlpha = isLight ? 0.06 : 0.08;
+        ctx.globalAlpha = tc.isLight ? 0.06 : 0.08;
         ctx.fill();
       }
       ctx.strokeStyle = plotColor;
