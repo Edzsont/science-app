@@ -152,8 +152,17 @@
       state.tabIndex = tabIdx;
       state.dirtyField = null;
 
-      pointEditorX.value = formatEditorCoord(coords.x);
-      pointEditorY.value = formatEditorCoord(coords.y);
+      const tf = tab._trackerFractions || {};
+      const vecVxFrac = activeTopic.id === "vector-explorer" && typeof utils.getParamFraction === "function"
+        ? utils.getParamFraction(tab.params, "vx")
+        : null;
+      const vecVyFrac = activeTopic.id === "vector-explorer" && typeof utils.getParamFraction === "function"
+        ? utils.getParamFraction(tab.params, "vy")
+        : null;
+      const xFrac = tf.x || vecVxFrac;
+      const yFrac = tf.y || vecVyFrac;
+      pointEditorX.value = xFrac && xFrac.inline ? xFrac.inline : formatEditorCoord(coords.x);
+      pointEditorY.value = yFrac && yFrac.inline ? yFrac.inline : formatEditorCoord(coords.y);
       pointEditorX.classList.remove("invalid");
       pointEditorY.classList.remove("invalid");
 
@@ -205,11 +214,15 @@
       if (!isEditableTab(activeTopic, tab)) return false;
 
       const inputEl = field === "y" ? pointEditorY : pointEditorX;
-      const parsed = utils.parseNumericInput(inputEl.value);
+      const symRes = typeof utils.parseSymbolicInput === "function"
+        ? utils.parseSymbolicInput(inputEl.value)
+        : { value: utils.parseNumericInput(inputEl.value), descriptor: null, simplifiedText: null };
+      const parsed = symRes.value;
       if (!Number.isFinite(parsed) || Math.abs(parsed) > MAX_SAFE_COORD) {
         inputEl.classList.add("invalid");
         return false;
       }
+      const fieldFrac = symRes.descriptor || null;
 
       if (isSimPositionEditable(activeTopic)) {
         const simParams = tab.committedParams || tab.params;
@@ -221,12 +234,16 @@
           inputEl.classList.add("invalid");
           return false;
         }
+        tab._trackerFractions = {
+          x: field === "x" && Math.abs(res.x - parsed) < 1e-6 ? fieldFrac : null,
+          y: field === "y" && Math.abs(res.y - parsed) < 1e-6 ? fieldFrac : null
+        };
         if (deps.applySimTime) {
           deps.applySimTime(res.t);
         }
         centerViewOnPoint(res.x, res.y);
-        pointEditorX.value = formatEditorCoord(res.x);
-        pointEditorY.value = formatEditorCoord(res.y);
+        pointEditorX.value = tab._trackerFractions.x ? tab._trackerFractions.x.inline : formatEditorCoord(res.x);
+        pointEditorY.value = tab._trackerFractions.y ? tab._trackerFractions.y.inline : formatEditorCoord(res.y);
         pointEditorX.classList.remove("invalid");
         pointEditorY.classList.remove("invalid");
         state.dirtyField = null;
@@ -236,6 +253,7 @@
       }
 
       if (isHandleCoordsEditable(activeTopic)) {
+        const prevSnapshot = { ...tab.params };
         const res = field === "x"
           ? activeTopic.validateHandleX(parsed, tab.params)
           : activeTopic.validateHandleY(parsed, tab.params);
@@ -243,12 +261,44 @@
           inputEl.classList.add("invalid");
           return false;
         }
+        if (typeof utils.clearParamFraction === "function") {
+          Object.keys(tab.params).forEach((k) => {
+            if (k.startsWith("_")) return;
+            if (
+              typeof tab.params[k] === "number" &&
+              typeof prevSnapshot[k] === "number" &&
+              Math.abs(tab.params[k] - prevSnapshot[k]) > 1e-12
+            ) {
+              utils.clearParamFraction(tab.params, k);
+            }
+          });
+        }
+        tab.params._dragDecimalMode = false;
+        if (activeTopic.id === "vector-explorer" && typeof utils.setParamFraction === "function") {
+          const targetKey = field === "x" ? "vx" : "vy";
+          utils.setParamFraction(
+            tab.params,
+            targetKey,
+            Math.abs(res[field] - parsed) < 1e-6 ? fieldFrac : null
+          );
+          const vxFrac = typeof utils.getParamFraction === "function" ? utils.getParamFraction(tab.params, "vx") : null;
+          const vyFrac = typeof utils.getParamFraction === "function" ? utils.getParamFraction(tab.params, "vy") : null;
+          tab._trackerFractions = {
+            x: field === "x" ? (Math.abs(res.x - parsed) < 1e-6 ? fieldFrac : null) : vxFrac,
+            y: field === "y" ? (Math.abs(res.y - parsed) < 1e-6 ? fieldFrac : null) : vyFrac
+          };
+        } else {
+          tab._trackerFractions = {
+            x: field === "x" && Math.abs(res.x - parsed) < 1e-6 ? fieldFrac : null,
+            y: field === "y" && Math.abs(res.y - parsed) < 1e-6 ? fieldFrac : null
+          };
+        }
         if (res.paramsChanged && deps.onParamsMutated) {
           deps.onParamsMutated();
         }
         centerViewOnPoint(res.x, res.y);
-        pointEditorX.value = formatEditorCoord(res.x);
-        pointEditorY.value = formatEditorCoord(res.y);
+        pointEditorX.value = tab._trackerFractions.x ? tab._trackerFractions.x.inline : formatEditorCoord(res.x);
+        pointEditorY.value = tab._trackerFractions.y ? tab._trackerFractions.y.inline : formatEditorCoord(res.y);
         pointEditorX.classList.remove("invalid");
         pointEditorY.classList.remove("invalid");
         state.dirtyField = null;
@@ -287,10 +337,14 @@
       }
 
       tab.trackerX = nextX;
+      tab._trackerFractions = {
+        x: field === "x" && Math.abs(nextX - parsed) < 1e-6 ? fieldFrac : null,
+        y: field === "y" && Math.abs(nextY - parsed) < 1e-6 ? fieldFrac : null
+      };
       centerViewOnPoint(nextX, nextY);
 
-      pointEditorX.value = formatEditorCoord(nextX);
-      pointEditorY.value = formatEditorCoord(nextY);
+      pointEditorX.value = tab._trackerFractions.x ? tab._trackerFractions.x.inline : formatEditorCoord(nextX);
+      pointEditorY.value = tab._trackerFractions.y ? tab._trackerFractions.y.inline : formatEditorCoord(nextY);
       pointEditorX.classList.remove("invalid");
       pointEditorY.classList.remove("invalid");
       state.dirtyField = null;

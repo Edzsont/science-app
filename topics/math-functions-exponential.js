@@ -20,29 +20,37 @@ window.registerTopic({
       const clean = Number(Number(n).toPrecision(8));
       return clean === 0 ? 0 : clean;
     };
+    const ltx = (key, opts) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key, opts) : String(fmt(p[key])));
     const d = fmt(Math.max(1e-4, p.d));
     const a = fmt(p.a);
     const b = fmt(p.b);
     const c = fmt(p.c);
 
-    const expStr = b === 0 ? "x" : `x ${b >= 0 ? "+" : "-"} ${fmt(Math.abs(b))}`;
-    const coeffA = a === 1 ? "" : a === -1 ? "-" : `${a} \\cdot `;
-    const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${fmt(Math.abs(c))}`;
-    return String.raw`f(x) = ${coeffA}${d}^{${expStr}}${outer}`;
+    const dDesc = window.getLabParamFraction ? window.getLabParamFraction(p, "d") : null;
+    const rawDLatex = dDesc && Math.abs(p.d - dDesc.value) < 1e-6 ? dDesc.latex : String(d);
+    const wrapBase = (dDesc && (dDesc.isFraction || (dDesc.kind === "pi" && dDesc.num > 1))) || d < 0;
+    const baseLatex = wrapBase ? String.raw`\left(${rawDLatex}\right)` : rawDLatex;
+
+    const expStr = b === 0 ? "x" : `x ${b >= 0 ? "+" : "-"} ${ltx("b", { abs: true })}`;
+    const coeffA = a === 1 ? "" : a === -1 ? "-" : `${ltx("a")} \\cdot `;
+    const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${ltx("c", { abs: true })}`;
+    return String.raw`f(x) = ${coeffA}${baseLatex}^{${expStr}}${outer}`;
   },
   getLiveValuesHTML(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const live = (key, d, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, d, opts) : fix(p[key]));
     const d = Math.max(1e-4, p.d);
+    const cHtml = live("c", 2);
     let behavior = window.t("math.expConstant");
     if (Math.abs(p.a) >= 1e-6 && Math.abs(d - 1) >= 1e-6) {
       const growing = (d > 1 && p.a > 0) || (d < 1 && p.a < 0);
       behavior = growing ? window.t("math.expGrowth") : window.t("math.expDecay");
     }
     const rangeText = p.a > 1e-6
-      ? `(${fix(p.c)}, +∞)`
+      ? `(${cHtml}, +∞)`
       : p.a < -1e-6
-      ? `(-∞, ${fix(p.c)})`
-      : `{${fix(p.c)}}`;
+      ? `(-∞, ${cHtml})`
+      : `{${cHtml}}`;
 
     let xIntText = window.t("math.noXIntercept");
     if (Math.abs(p.a) >= 1e-6 && Math.abs(d - 1) >= 1e-6 && -p.c / p.a > 1e-12) {
@@ -51,7 +59,7 @@ window.registerTopic({
     }
     const yInt = p.a * Math.pow(d, p.b) + p.c;
 
-    return `${window.t("math.horizontalAsymptote", { y: fix(p.c) })}<br>` +
+    return `${window.t("math.horizontalAsymptote", { y: cHtml })}<br>` +
            `${window.t("math.domain", { val: "(-∞, +∞)" })}<br>` +
            `${window.t("math.range", { val: rangeText })}<br>` +
            `${behavior}<br>` +
@@ -94,15 +102,16 @@ window.registerTopic({
   },
   getTransformGizmo(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const cVal = (key, d, opts) => (window.formatLabCanvasVal ? window.formatLabCanvasVal(p, key, d, opts) : fix(p[key]));
     const ax = -p.b;
     const ay = p.c;
     return {
       anchor: { x: ax, y: ay },
       controls: [
-        { id: "anchor", kind: "anchor", readout: `(${fix(ax)}; ${fix(ay)})` },
-        { id: "shiftX", kind: "shiftX", readout: `b = ${fix(p.b)}` },
-        { id: "shiftY", kind: "shiftY", readout: `c = ${fix(p.c)}` },
-        { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: `a = ${fix(p.a)}` }
+        { id: "anchor", kind: "anchor", readout: ["(", cVal("b", 2, { negate: true }), "; ", cVal("c", 2), ")"] },
+        { id: "shiftX", kind: "shiftX", readout: ["b = ", cVal("b", 2)] },
+        { id: "shiftY", kind: "shiftY", readout: ["c = ", cVal("c", 2)] },
+        { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: ["a = ", cVal("a", 2)] }
       ]
     };
   },

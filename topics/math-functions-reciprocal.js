@@ -16,19 +16,20 @@ window.registerTopic({
       const clean = Number(Number(n).toPrecision(8));
       return clean === 0 ? 0 : clean;
     };
-    const a = fmt(p.a);
+    const ltx = (key, opts) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key, opts) : String(fmt(p[key])));
     const b = fmt(p.b);
     const c = fmt(p.c);
-    const denom = b === 0 ? "x" : `x ${b >= 0 ? "+" : "-"} ${fmt(Math.abs(b))}`;
-    const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${fmt(Math.abs(c))}`;
-    return String.raw`f(x) = \frac{${a}}{${denom}}${outer}`;
+    const denom = b === 0 ? "x" : `x ${b >= 0 ? "+" : "-"} ${ltx("b", { abs: true })}`;
+    const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${ltx("c", { abs: true })}`;
+    return String.raw`f(x) = \frac{${ltx("a")}}{${denom}}${outer}`;
   },
   getLiveValuesHTML(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
-    const vx = -p.b;
-    const hy = p.c;
+    const live = (key, d, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, d, opts) : fix(p[key]));
+    const vxHtml = live("b", 2, { negate: true });
+    const hyHtml = live("c", 2);
     if (Math.abs(p.a) < 1e-6) {
-      return `${window.t("math.degenerateLine", { vx: fix(vx) })}<br>y = ${fix(hy)}`;
+      return `${window.t("math.degenerateLine", { vx: vxHtml })}<br>y = ${hyHtml}`;
     }
     const xInt = Math.abs(p.c) >= 1e-6
       ? window.t("math.xIntercept", { x: fix(-p.a / p.c - p.b) })
@@ -36,10 +37,10 @@ window.registerTopic({
     const yInt = Math.abs(p.b) >= 1e-6
       ? window.t("math.yIntercept", { y: fix(p.a / p.b + p.c) })
       : window.t("math.noYIntVertAsym");
-    return `${window.t("math.verticalAsymptote", { x: fix(vx) })}<br>` +
-           `${window.t("math.horizontalAsymptote", { y: fix(hy) })}<br>` +
-           `${window.t("math.domain", { val: `x ≠ ${fix(vx)}` })}<br>` +
-           `${window.t("math.range", { val: `y ≠ ${fix(hy)}` })}<br>` +
+    return `${window.t("math.verticalAsymptote", { x: vxHtml })}<br>` +
+           `${window.t("math.horizontalAsymptote", { y: hyHtml })}<br>` +
+           `${window.t("math.domain", { val: `x ≠ ${vxHtml}` })}<br>` +
+           `${window.t("math.range", { val: `y ≠ ${hyHtml}` })}<br>` +
            `${xInt}<br>${yInt}`;
   },
   getDefaultTrackerX(p) {
@@ -83,15 +84,16 @@ window.registerTopic({
   },
   getTransformGizmo(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const cVal = (key, d, opts) => (window.formatLabCanvasVal ? window.formatLabCanvasVal(p, key, d, opts) : fix(p[key]));
     const ax = -p.b;
     const ay = p.c;
     return {
       anchor: { x: ax, y: ay },
       controls: [
-        { id: "anchor", kind: "anchor", readout: `(${fix(ax)}; ${fix(ay)})` },
-        { id: "shiftX", kind: "shiftX", readout: `b = ${fix(p.b)}` },
-        { id: "shiftY", kind: "shiftY", readout: `c = ${fix(p.c)}` },
-        { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: `a = ${fix(p.a)}` }
+        { id: "anchor", kind: "anchor", readout: ["(", cVal("b", 2, { negate: true }), "; ", cVal("c", 2), ")"] },
+        { id: "shiftX", kind: "shiftX", readout: ["b = ", cVal("b", 2)] },
+        { id: "shiftY", kind: "shiftY", readout: ["c = ", cVal("c", 2)] },
+        { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: ["a = ", cVal("a", 2)] }
       ]
     };
   },

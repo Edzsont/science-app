@@ -16,31 +16,35 @@ window.registerTopic({
       const clean = Number(Number(n).toPrecision(8));
       return clean === 0 ? 0 : clean;
     };
+    const ltx = (key, opts) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key, opts) : String(fmt(p[key])));
     const a = fmt(p.a);
     const b = fmt(p.b);
     const c = fmt(p.c);
 
-    const coeffA = a === 1 ? "" : a === -1 ? "-" : `${a}`;
+    const coeffA = a === 1 ? "" : a === -1 ? "-" : ltx("a");
     const quadTerm = b === 0
       ? "x^2"
-      : `(x ${b >= 0 ? "+" : "-"} ${fmt(Math.abs(b))})^2`;
-    const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${fmt(Math.abs(c))}`;
+      : `(x ${b >= 0 ? "+" : "-"} ${ltx("b", { abs: true })})^2`;
+    const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${ltx("c", { abs: true })}`;
     return String.raw`f(x) = ${coeffA}${quadTerm}${outer}`;
   },
   getLiveValuesHTML(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const live = (key, d, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, d, opts) : fix(p[key]));
     const vx = -p.b;
-    const vy = p.c;
+    const vxHtml = live("b", 2, { negate: true });
+    const vyHtml = live("c", 2);
     const yInt = p.a * p.b * p.b + p.c;
+    const yIntHtml = Math.abs(p.b) < 1e-9 ? vyHtml : fix(yInt);
 
     if (Math.abs(p.a) < 1e-6) {
       const rootText = Math.abs(p.c) < 1e-6
         ? window.t("math.xInterceptsAll")
         : window.t("math.noRealRoots");
       return `${window.t("math.constantLineA0")}<br>` +
-             `y = ${fix(p.c)}<br>` +
+             `y = ${vyHtml}<br>` +
              `${rootText}<br>` +
-             `${window.t("math.yIntercept", { y: fix(p.c) })}`;
+             `${window.t("math.yIntercept", { y: vyHtml })}`;
     }
 
     const rhs = -p.c / p.a;
@@ -51,13 +55,13 @@ window.registerTopic({
       const r2 = vx + delta;
       rootsText = window.t("math.rootsTwo", { r1: fix(r1), r2: fix(r2) });
     } else if (Math.abs(rhs) <= 1e-9) {
-      rootsText = window.t("math.doubleRoot", { x: fix(vx) });
+      rootsText = window.t("math.doubleRoot", { x: vxHtml });
     }
 
-    return `${window.t("math.vertex", { vx: fix(vx), vy: fix(vy) })}<br>` +
-           `${window.t("math.axisOfSymmetry", { vx: fix(vx) })}<br>` +
+    return `${window.t("math.vertex", { vx: vxHtml, vy: vyHtml })}<br>` +
+           `${window.t("math.axisOfSymmetry", { vx: vxHtml })}<br>` +
            `${rootsText}<br>` +
-           `${window.t("math.yIntercept", { y: fix(yInt) })}`;
+           `${window.t("math.yIntercept", { y: yIntHtml })}`;
   },
   getDefaultTrackerX(p) {
     return -p.b;
@@ -92,15 +96,16 @@ window.registerTopic({
   },
   getTransformGizmo(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const cVal = (key, d, opts) => (window.formatLabCanvasVal ? window.formatLabCanvasVal(p, key, d, opts) : fix(p[key]));
     const ax = -p.b;
     const ay = p.c;
     return {
       anchor: { x: ax, y: ay },
       controls: [
-        { id: "anchor", kind: "anchor", readout: `(${fix(ax)}; ${fix(ay)})` },
-        { id: "shiftX", kind: "shiftX", readout: `b = ${fix(p.b)}` },
-        { id: "shiftY", kind: "shiftY", readout: `c = ${fix(p.c)}` },
-        { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: `a = ${fix(p.a)}` }
+        { id: "anchor", kind: "anchor", readout: ["(", cVal("b", 2, { negate: true }), "; ", cVal("c", 2), ")"] },
+        { id: "shiftX", kind: "shiftX", readout: ["b = ", cVal("b", 2)] },
+        { id: "shiftY", kind: "shiftY", readout: ["c = ", cVal("c", 2)] },
+        { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: ["a = ", cVal("a", 2)] }
       ]
     };
   },

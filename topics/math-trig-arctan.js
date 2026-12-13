@@ -21,14 +21,15 @@
     },
     getLiveValuesHTML(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+      const lv = (key) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, 2) : fix(p[key]));
       const halfRange = Math.abs(p.A) * (Math.PI / 2);
       const low = p.c - halfRange;
       const high = p.c + halfRange;
       const asymText = Math.abs(p.A) >= 1e-6
         ? window.t("math.horizAsymptotesTwo", { low: fix(low), high: fix(high) })
-        : window.t("math.constantLineY", { y: fix(p.c) });
-      const rangeVal = Math.abs(p.A) >= 1e-6 ? `(${fix(low)}, ${fix(high)})` : `{${fix(p.c)}}`;
-      return `${window.t("math.scaleA", { val: fix(p.A) })}<br>` +
+        : window.t("math.constantLineY", { y: lv("c") });
+      const rangeVal = Math.abs(p.A) >= 1e-6 ? `(${fix(low)}, ${fix(high)})` : `{${lv("c")}}`;
+      return `${window.t("math.scaleA", { val: lv("A") })}<br>` +
              `${T.formatFreqSummary(p)}<br>` +
              `${window.t("math.domain", { val: "(-∞, +∞)" })}<br>` +
              `${window.t("math.range", { val: rangeVal })}<br>` +

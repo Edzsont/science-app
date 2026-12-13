@@ -31,6 +31,7 @@
     },
     getLiveValuesHTML(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+      const lv = (key) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, 2) : fix(p[key]));
       const dom = getDomainBounds(p);
       const r0 = p.c;
       const r1 = p.c + p.A * Math.PI;
@@ -41,8 +42,10 @@
         : "(-∞, +∞)";
       const rangeText = dom.empty
         ? window.t("math.empty")
-        : `[${fix(Math.min(r0, r1))}, ${fix(Math.max(r0, r1))}]`;
-      return `${window.t("math.scaleA", { val: fix(p.A) })}<br>` +
+        : (Math.abs(p.A) < 1e-9
+            ? `[${lv("c")}, ${lv("c")}]`
+            : `[${fix(Math.min(r0, r1))}, ${fix(Math.max(r0, r1))}]`);
+      return `${window.t("math.scaleA", { val: lv("A") })}<br>` +
              `${T.formatFreqSummary(p)}<br>` +
              `${window.t("math.domain", { val: domText })}<br>` +
              `${window.t("math.range", { val: rangeText })}`;

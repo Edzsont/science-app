@@ -42,6 +42,13 @@
     return trail;
   }
 
+  function buildXYMarkerTokens(templateStr, xTok, yTok) {
+    return String(templateStr || "")
+      .split(/(__LAB_X__|__LAB_Y__)/g)
+      .filter(Boolean)
+      .map(part => (part === "__LAB_X__" ? xTok : part === "__LAB_Y__" ? yTok : part));
+  }
+
   window.registerTopic({
     id: "projectile-motion",
     categoryKey: "kinematics",
@@ -260,14 +267,21 @@
     },
     getTransformGizmo(p) {
       const fix = (n, d) => (window.formatLabFixed ? window.formatLabFixed(n, d === undefined ? 1 : d) : Number(n).toFixed(d === undefined ? 1 : d));
+      const cv = (key, d, fallback) => (window.formatLabCanvasVal
+        ? window.formatLabCanvasVal(p, key, d === undefined ? 1 : d)
+        : fix(fallback, d));
       const k = computeKinematics(p || {});
       const rad = (k.angle * Math.PI) / 180;
+      const x0Tok = cv("x0", 1, k.x0);
+      const y0Tok = cv("y0", 1, k.y0);
+      const v0Tok = cv("v0", 1, k.v0);
+      const angTok = cv("angle", 0, k.angle);
       return {
         anchor: { x: k.x0, y: k.y0 },
         controls: [
-          { id: "anchor", kind: "anchor", readout: `(${fix(k.x0)}; ${fix(k.y0)}) m` },
-          { id: "shiftX", kind: "shiftX", readout: `x₀ = ${fix(k.x0)} m` },
-          { id: "shiftY", kind: "shiftY", readout: `y₀ = ${fix(k.y0)} m` },
+          { id: "anchor", kind: "anchor", readout: ["(", x0Tok, "; ", y0Tok, ") m"] },
+          { id: "shiftX", kind: "shiftX", readout: ["x₀ = ", x0Tok, " m"] },
+          { id: "shiftY", kind: "shiftY", readout: ["y₀ = ", y0Tok, " m"] },
           {
             id: "stretchRay",
             kind: "stretchRay",
@@ -275,7 +289,7 @@
             originY: k.y0,
             angleRad: rad,
             distPx: 112,
-            readout: `v₀ = ${fix(k.v0, 1)} m/s`
+            readout: ["v₀ = ", v0Tok, " m/s"]
           },
           {
             id: "rotate",
@@ -285,7 +299,7 @@
             angleRad: rad,
             radiusPx: 72,
             showAngleFromZero: true,
-            readout: `φ = ${fix(k.angle, 0)}°`
+            readout: ["φ = ", angTok, "°"]
           }
         ]
       };
@@ -365,11 +379,15 @@
     },
     getFormulaLatex(p) {
       const k = computeKinematics(p || {});
-      const xShift = k.x0 === 0 ? "" : `${k.x0} + `;
-      const yShift = k.y0 === 0 ? "" : `${k.y0} + `;
+      const lv = (key, fallback) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key) : String(fallback));
+      const xShift = k.x0 === 0 ? "" : `${lv("x0", k.x0)} + `;
+      const yShift = k.y0 === 0 ? "" : `${lv("y0", k.y0)} + `;
+      const v0Latex = lv("v0", k.v0);
+      const angLatex = lv("angle", k.angle);
+      const gLatex = lv("g", k.g);
       return [
-        String.raw`x(t) = ${xShift}${k.v0}\cos(${k.angle}^\circ)t`,
-        String.raw`y(t) = ${yShift}${k.v0}\sin(${k.angle}^\circ)t - \frac{1}{2}(${k.g})t^2`
+        String.raw`x(t) = ${xShift}${v0Latex}\cos(${angLatex}^\circ)t`,
+        String.raw`y(t) = ${yShift}${v0Latex}\sin(${angLatex}^\circ)t - \frac{1}{2}(${gLatex})t^2`
       ].join("\n");
     },
     getLiveValuesHTML(p) {
@@ -471,15 +489,18 @@
 
       // Key Trajectory Markers on Committed Path (active tab only)
       if (showMarkers) {
+        const x0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "x0", 1) : window.formatLabFixed(k.x0, 1);
+        const y0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "y0", 1) : window.formatLabFixed(k.y0, 1);
+        const startTpl = window.t("physics.startMarker", {
+          x: "__LAB_X__",
+          y: "__LAB_Y__"
+        });
         canvasEngine.renderKeyMarker(ctx, width, height, {
           x: k.x0,
           y: k.y0,
           color: themeColors.accentPoint,
           view,
-          label: window.t("physics.startMarker", {
-            x: window.formatLabFixed(k.x0, 1),
-            y: window.formatLabFixed(k.y0, 1)
-          }),
+          label: buildXYMarkerTokens(startTpl, x0Tok, y0Tok),
           align: "right",
           valign: "below"
         });
@@ -554,9 +575,12 @@
 
       // Live Coordinate Badge on Moving Projectile (active tab only)
       if (showObjectLabel) {
+        const atStart = state && Math.abs(state.t) < 1e-9;
         canvasEngine.renderMovingObjectLabel(ctx, width, height, {
           x: ptNow.x,
           y: ptNow.y,
+          xFraction: atStart && window.getLabParamFraction ? window.getLabParamFraction(p, "x0") : null,
+          yFraction: atStart && window.getLabParamFraction ? window.getLabParamFraction(p, "y0") : null,
           color: plotColor,
           view,
           unit: "m",

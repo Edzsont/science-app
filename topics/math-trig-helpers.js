@@ -71,6 +71,18 @@
     return String.raw`y = A${fnLatex}(${argLatex}) + c`;
   }
 
+  function latexVal(p, key, opts) {
+    if (window.formatLabLatexVal) return window.formatLabLatexVal(p, key, opts);
+    const val = fmt(p && p[key]);
+    if (opts && opts.coeffFor) {
+      if (val === 0) return "0";
+      if (val === 1) return opts.coeffFor;
+      if (val === -1) return `-${opts.coeffFor}`;
+      return `${opts.abs ? fmt(Math.abs(val)) : val}${opts.coeffFor}`;
+    }
+    return String(opts && opts.abs ? fmt(Math.abs(val)) : val);
+  }
+
   function formatWaveLatex(fnLatex, p) {
     const A = fmt(p.A);
     const freq = fmt(p.freq);
@@ -80,27 +92,31 @@
     let xTerm = "0";
     if (freq !== 0) {
       if (p.freqMode === "f") {
-        xTerm = freq === 1
-          ? String.raw`2\pi x`
-          : freq === -1
-          ? String.raw`-2\pi x`
-          : String.raw`2\pi \cdot ${freq}x`;
+        if (freq === 1) {
+          xTerm = String.raw`2\pi x`;
+        } else if (freq === -1) {
+          xTerm = String.raw`-2\pi x`;
+        } else if (freq < 0) {
+          xTerm = String.raw`-2\pi \cdot ${latexVal(p, "freq", { abs: true })}x`;
+        } else {
+          xTerm = String.raw`2\pi \cdot ${latexVal(p, "freq")}x`;
+        }
       } else {
-        xTerm = freq === 1 ? "x" : freq === -1 ? "-x" : `${freq}x`;
+        xTerm = freq === 1 ? "x" : freq === -1 ? "-x" : latexVal(p, "freq", { coeffFor: "x" });
       }
     }
 
     let inner = xTerm;
     if (phi !== 0) {
       if (xTerm === "0") {
-        inner = `${phi}`;
+        inner = latexVal(p, "phi");
       } else {
-        inner = `${xTerm} ${phi >= 0 ? "+" : "-"} ${fmt(Math.abs(phi))}`;
+        inner = `${xTerm} ${phi >= 0 ? "+" : "-"} ${latexVal(p, "phi", { abs: true })}`;
       }
     }
 
-    const coeffA = A === 1 ? "" : A === -1 ? "-" : `${A}`;
-    const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${fmt(Math.abs(c))}`;
+    const coeffA = A === 1 ? "" : A === -1 ? "-" : latexVal(p, "A");
+    const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${latexVal(p, "c", { abs: true })}`;
     return String.raw`y = ${coeffA}${fnLatex}(${inner})${outer}`;
   }
 
@@ -125,12 +141,21 @@
   function formatFreqSummary(p) {
     const omega = getOmega(p);
     const fVal = omega / (2 * Math.PI);
+    const freqIsF = p && p.freqMode === "f";
+    const hasFreqFrac = Boolean(window.getLabParamFraction && window.getLabParamFraction(p, "freq"));
+    const omegaStr = !freqIsF && hasFreqFrac && window.formatLabLiveVal
+      ? window.formatLabLiveVal(p, "freq", 2)
+      : fix(omega, 2);
+    const fStr = freqIsF && hasFreqFrac && window.formatLabLiveVal
+      ? window.formatLabLiveVal(p, "freq", 3)
+      : fix(fVal, 3);
     const freqLine = window.t
-      ? window.t("math.freqSummary", { omega: fix(omega, 2), f: fix(fVal, 3) })
-      : `ω = ${fix(omega, 2)} rad, f = ${fix(fVal, 3)} Hz`;
+      ? window.t("math.freqSummary", { omega: omegaStr, f: fStr })
+      : `ω = ${omegaStr} rad, f = ${fStr} Hz`;
+    const phiStr = window.formatLabLiveVal ? window.formatLabLiveVal(p, "phi", 2) : fix(p.phi, 2);
     const phaseLine = window.t
-      ? window.t("math.phaseRad", { phi: fix(p.phi, 2) })
-      : `Phase: φ = ${fix(p.phi, 2)} rad`;
+      ? window.t("math.phaseRad", { phi: phiStr })
+      : `Phase: φ = ${phiStr} rad`;
     return `${freqLine}<br>${phaseLine}`;
   }
 
@@ -139,15 +164,33 @@
     const hasFreq = Math.abs(omega) >= 1e-6;
     const ax = hasFreq ? -p.phi / omega : 0;
     const ay = Number.isFinite(Number(p && p.c)) ? Number(p.c) : 0;
-    const freqLabel = p && p.freqMode === "f" ? `f = ${fix(p.freq, 2)}` : `ω = ${fix(p.freq, 2)}`;
+    const cv = (key, d) => (window.formatLabCanvasVal
+      ? window.formatLabCanvasVal(p, key, d === undefined ? 2 : d)
+      : fix(p && p[key], d));
+    const freqIsF = p && p.freqMode === "f";
+    let axTok = fix(ax, 2);
+    if (Math.abs(ax) < 1e-9) {
+      axTok = "0";
+    } else if (!freqIsF && window.getLabParamFraction && window.getLabParamFraction(p, "phi") && window.formatLabCanvasVal) {
+      if (Math.abs(Number(p.freq) - 1) < 1e-9) {
+        axTok = window.formatLabCanvasVal(p, "phi", 2, { negate: true });
+      } else if (Math.abs(Number(p.freq) + 1) < 1e-9) {
+        axTok = window.formatLabCanvasVal(p, "phi", 2);
+      }
+    }
+    const ayTok = cv("c", 2);
+    const phiTok = cv("phi", 2);
+    const aTok = cv("A", 2);
+    const freqTok = cv("freq", 2);
+    const freqPrefix = freqIsF ? "f = " : "ω = ";
     return {
       anchor: { x: ax, y: ay },
       controls: [
-        { id: "anchor", kind: "anchor", readout: `(${fix(ax, 2)}; ${fix(ay, 2)})` },
-        { id: "shiftX", kind: "shiftX", readout: `φ = ${fix(p.phi, 2)}` },
-        { id: "shiftY", kind: "shiftY", readout: `c = ${fix(p.c, 2)}` },
-        { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: `A = ${fix(p.A, 2)}` },
-        { id: "stretchX", kind: "stretchX", offsetX: 0, offsetY: 44, readout: freqLabel }
+        { id: "anchor", kind: "anchor", readout: ["(", axTok, "; ", ayTok, ")"] },
+        { id: "shiftX", kind: "shiftX", readout: ["φ = ", phiTok] },
+        { id: "shiftY", kind: "shiftY", readout: ["c = ", ayTok] },
+        { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: ["A = ", aTok] },
+        { id: "stretchX", kind: "stretchX", offsetX: 0, offsetY: 44, readout: [freqPrefix, freqTok] }
       ]
     };
   }

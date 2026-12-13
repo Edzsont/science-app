@@ -19,11 +19,13 @@
   }
 
   function syncFromCartesian(p) {
-    const vx = Number.isFinite(Number(p.vx)) ? Number(p.vx) : 0;
-    const vy = Number.isFinite(Number(p.vy)) ? Number(p.vy) : 0;
+    const rawVx = Number.isFinite(Number(p.vx)) ? Number(p.vx) : 0;
+    const rawVy = Number.isFinite(Number(p.vy)) ? Number(p.vy) : 0;
+    const vx = Math.abs(rawVx) < 1e-9 ? 0 : rawVx;
+    const vy = Math.abs(rawVy) < 1e-9 ? 0 : rawVy;
     const mag = Math.hypot(vx, vy);
-    p.vx = Number(vx.toFixed(4));
-    p.vy = Number(vy.toFixed(4));
+    p.vx = vx;
+    p.vy = vy;
     p.mag = Number(mag.toFixed(3));
     if (mag > 1e-6) {
       const deg = (Math.atan2(vy, vx) * 180) / Math.PI;
@@ -82,58 +84,16 @@
     return { vx, vy, mag, rad, deg };
   }
 
-  function drawVectorBadge(ctx, width, height, px, py, text, color, opts) {
+  function drawVectorBadge(ctx, width, height, px, py, tokens, color, opts) {
     const canvasEngine = window.LabCore && window.LabCore.canvas;
-    if (!canvasEngine || typeof canvasEngine.placeNonOverlappingLabelBox !== "function") return;
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
-
-    const baseFont = "600 11px monospace";
-    ctx.save();
-    ctx.font = baseFont;
-    const textW = typeof canvasEngine.measureRichBadgeText === "function"
-      ? canvasEngine.measureRichBadgeText(ctx, text, baseFont)
-      : ctx.measureText(text).width;
-    const padX = 6;
-    const boxW = textW + padX * 2;
-    const boxH = 19;
-
-    const placed = canvasEngine.placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
-      align: (opts && opts.align) || "right",
-      valign: (opts && opts.valign) || "above",
-      anchorRadius: (opts && opts.anchorRadius) || 6
-    });
-
-    const r = 5;
-    ctx.beginPath();
-    ctx.moveTo(placed.lx + r, placed.ly);
-    ctx.lineTo(placed.lx + boxW - r, placed.ly);
-    ctx.quadraticCurveTo(placed.lx + boxW, placed.ly, placed.lx + boxW, placed.ly + r);
-    ctx.lineTo(placed.lx + boxW, placed.ly + boxH - r);
-    ctx.quadraticCurveTo(placed.lx + boxW, placed.ly + boxH, placed.lx + boxW - r, placed.ly + boxH);
-    ctx.lineTo(placed.lx + r, placed.ly + boxH);
-    ctx.quadraticCurveTo(placed.lx, placed.ly + boxH, placed.lx, placed.ly + boxH - r);
-    ctx.lineTo(placed.lx, placed.ly + r);
-    ctx.quadraticCurveTo(placed.lx, placed.ly, placed.lx + r, placed.ly);
-    ctx.closePath();
-
-    ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.92)" : "rgba(15, 23, 42, 0.9)";
-    ctx.fill();
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.72;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    ctx.globalAlpha = 0.98;
-    ctx.fillStyle = isLight ? "#0f172a" : "#e2e8f0";
-    ctx.textBaseline = "middle";
-    if (typeof canvasEngine.fillRichBadgeText === "function") {
-      canvasEngine.fillRichBadgeText(ctx, text, placed.lx + padX, placed.ly + boxH / 2 + 0.5, baseFont);
-    } else {
-      ctx.fillText(text, placed.lx + padX, placed.ly + boxH / 2 + 0.5);
+    if (!canvasEngine) return;
+    if (typeof canvasEngine.drawTokenBadge === "function") {
+      canvasEngine.drawTokenBadge(ctx, width, height, px, py, tokens, color, {
+        align: (opts && opts.align) || "right",
+        valign: (opts && opts.valign) || "above",
+        anchorRadius: (opts && opts.anchorRadius) || 6
+      });
     }
-    ctx.restore();
   }
 
   window.registerTopic({
@@ -185,10 +145,23 @@
     },
     getFormulaLatex(p) {
       const v = getVectorMetrics(p);
-      return String.raw`\vec{v} = (${fmtClean(v.vx)};\; ${fmtClean(v.vy)}), \quad |\vec{v}| = ${fixNum(v.mag, 2)}`;
+      const vxLatex = window.formatLabLatexVal ? window.formatLabLatexVal(p, "vx") : String(fmtClean(v.vx));
+      const vyLatex = window.formatLabLatexVal ? window.formatLabLatexVal(p, "vy") : String(fmtClean(v.vy));
+      const magStr = window.getLabParamFraction && window.getLabParamFraction(p, "mag") && window.formatLabLatexVal
+        ? window.formatLabLatexVal(p, "mag")
+        : fixNum(v.mag, 2);
+      return String.raw`\vec{v} = (${vxLatex};\; ${vyLatex}), \quad |\vec{v}| = ${magStr}`;
     },
     getLiveValuesHTML(p) {
       const v = getVectorMetrics(p);
+      const vxLive = window.formatLabLiveVal ? window.formatLabLiveVal(p, "vx", 2) : fixNum(v.vx);
+      const vyLive = window.formatLabLiveVal ? window.formatLabLiveVal(p, "vy", 2) : fixNum(v.vy);
+      const magLive = window.getLabParamFraction && window.getLabParamFraction(p, "mag") && window.formatLabLiveVal
+        ? window.formatLabLiveVal(p, "mag", 2)
+        : fixNum(v.mag);
+      const degLive = window.getLabParamFraction && window.getLabParamFraction(p, "angle") && window.formatLabLiveVal
+        ? window.formatLabLiveVal(p, "angle", 1)
+        : fixNum(v.deg, 1);
       const unitLine = v.mag > 1e-6
         ? window.t("math.vectorUnit", {
             ux: fixNum(v.vx / v.mag, 3),
@@ -196,9 +169,9 @@
           })
         : window.t("math.vectorZeroUnit");
       return [
-        window.t("math.vectorComponents", { vx: fixNum(v.vx), vy: fixNum(v.vy) }),
-        window.t("math.vectorMagnitude", { mag: fixNum(v.mag) }),
-        window.t("math.vectorAngle", { deg: fixNum(v.deg, 1), rad: fixNum(v.rad, 3) }),
+        window.t("math.vectorComponents", { vx: vxLive, vy: vyLive }),
+        window.t("math.vectorMagnitude", { mag: magLive }),
+        window.t("math.vectorAngle", { deg: degLive, rad: fixNum(v.rad, 3) }),
         unitLine
       ].join("<br>");
     },
@@ -233,13 +206,13 @@
     },
     validateHandleX(xVal, p) {
       if (!Number.isFinite(xVal)) return { valid: false };
-      p.vx = Number(xVal.toFixed(4));
+      p.vx = Math.abs(xVal) < 1e-9 ? 0 : xVal;
       syncFromCartesian(p);
       return { valid: true, x: p.vx, y: p.vy, paramsChanged: true };
     },
     validateHandleY(yVal, p) {
       if (!Number.isFinite(yVal)) return { valid: false };
-      p.vy = Number(yVal.toFixed(4));
+      p.vy = Math.abs(yVal) < 1e-9 ? 0 : yVal;
       syncFromCartesian(p);
       return { valid: true, x: p.vx, y: p.vy, paramsChanged: true };
     },
@@ -251,12 +224,20 @@
       const nearEast = Math.abs(Math.sin(v.rad)) < 0.35 && Math.cos(v.rad) > 0;
       const stretchDistPx = nearEast ? lenPx + 78 : Math.max(lenPx + 36, 68);
       const rotRadiusPx = Math.max(Math.min(lenPx * 0.68, 92), 46);
+      const vxTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "vx", 2) : fixNum(v.vx);
+      const vyTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "vy", 2) : fixNum(v.vy);
+      const magTok = window.getLabParamFraction && window.getLabParamFraction(p, "mag") && window.formatLabCanvasVal
+        ? window.formatLabCanvasVal(p, "mag", 2)
+        : fixNum(v.mag);
+      const degTok = window.getLabParamFraction && window.getLabParamFraction(p, "angle") && window.formatLabCanvasVal
+        ? window.formatLabCanvasVal(p, "angle", 1)
+        : fixNum(v.deg, 1);
       return {
         anchor: { x: v.vx, y: v.vy },
         controls: [
-          { id: "anchor", kind: "anchor", readout: `v = (${fixNum(v.vx)}; ${fixNum(v.vy)})` },
-          { id: "shiftX", kind: "shiftX", readout: `vₓ = ${fixNum(v.vx)}` },
-          { id: "shiftY", kind: "shiftY", readout: `vᵧ = ${fixNum(v.vy)}` },
+          { id: "anchor", kind: "anchor", readout: ["v = (", vxTok, "; ", vyTok, ")"] },
+          { id: "shiftX", kind: "shiftX", readout: ["vₓ = ", vxTok] },
+          { id: "shiftY", kind: "shiftY", readout: ["vᵧ = ", vyTok] },
           {
             id: "stretchRay",
             kind: "stretchRay",
@@ -264,7 +245,7 @@
             originY: 0,
             angleRad: v.rad,
             distPx: stretchDistPx,
-            readout: `|v| = ${fixNum(v.mag)}`
+            readout: ["|v| = ", magTok]
           },
           {
             id: "rotate",
@@ -273,7 +254,7 @@
             pivotY: 0,
             angleRad: v.rad,
             radiusPx: rotRadiusPx,
-            readout: `φ = ${fixNum(v.deg, 1)}°`
+            readout: ["φ = ", degTok, "°"]
           }
         ]
       };
@@ -388,25 +369,27 @@
           ctx.restore();
 
           if (vis.showLabels && legX >= 42) {
+            const vxTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "vx", 2) : fixNum(v.vx);
             drawVectorBadge(
               ctx,
               width,
               height,
               (cx + tipPx) / 2,
               cy,
-              `vₓ = ${fixNum(v.vx)}`,
+              ["vₓ = ", vxTok],
               plotColor,
               { align: "center", valign: v.vy >= 0 ? "below" : "above", anchorRadius: 5 }
             );
           }
           if (vis.showLabels && legY >= 42) {
+            const vyTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "vy", 2) : fixNum(v.vy);
             drawVectorBadge(
               ctx,
               width,
               height,
               tipPx,
               (cy + tipPy) / 2,
-              `vᵧ = ${fixNum(v.vy)}`,
+              ["vᵧ = ", vyTok],
               plotColor,
               { align: v.vx >= 0 ? "right" : "left", valign: "middle", anchorRadius: 5 }
             );
@@ -428,13 +411,16 @@
           if (vis.showLabels) {
             const bisectorAngle = -v.rad / 2;
             const lblR = arcR + 14;
+            const degTok = window.getLabParamFraction && window.getLabParamFraction(p, "angle") && window.formatLabCanvasVal
+              ? window.formatLabCanvasVal(p, "angle", 1)
+              : fixNum(v.deg, 1);
             drawVectorBadge(
               ctx,
               width,
               height,
               cx + lblR * Math.cos(bisectorAngle),
               cy + lblR * Math.sin(bisectorAngle),
-              `φ = ${fixNum(v.deg, 1)}°`,
+              ["φ = ", degTok, "°"],
               plotColor,
               { align: "center", valign: "middle", anchorRadius: 4 }
             );
@@ -491,22 +477,29 @@
       // Magnitude midpoint badge & active tip inline-editable pill
       if (isActive) {
         if (vis.showLabels && lenPx >= 64) {
+          const magTok = window.getLabParamFraction && window.getLabParamFraction(p, "mag") && window.formatLabCanvasVal
+            ? window.formatLabCanvasVal(p, "mag", 2)
+            : fixNum(v.mag);
           drawVectorBadge(
             ctx,
             width,
             height,
             (cx + tipPx) / 2,
             (cy + tipPy) / 2,
-            `|v| = ${fixNum(v.mag)}`,
+            ["|v| = ", magTok],
             plotColor,
             { align: "left", valign: "above", anchorRadius: 5 }
           );
         }
 
+        const vxFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "vx") : null;
+        const vyFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "vy") : null;
         if (canvasEngine && typeof canvasEngine.renderMovingObjectLabel === "function") {
           canvasEngine.renderMovingObjectLabel(ctx, width, height, {
             x: v.vx,
             y: v.vy,
+            xFraction: vxFrac,
+            yFraction: vyFrac,
             color: plotColor,
             view,
             unit: "",

@@ -1,6 +1,18 @@
 (function () {
   const { utils, canvas: canvasEngine, gizmo: gizmoModule, pointEditor: pointEditorModule, calc: calcModule } = window.LabCore;
-  const { t, translateOrFallback, parseNumericInput, renderMathTo, setTextWithPhi, upgradePhiTextNodes } = utils;
+  const {
+    t,
+    translateOrFallback,
+    parseNumericInput,
+    parseSymbolicInput,
+    getParamFraction,
+    setParamFraction,
+    clearParamFraction,
+    clearAllParamFractions,
+    renderMathTo,
+    setTextWithPhi,
+    upgradePhiTextNodes
+  } = utils;
 
   const canvas = document.getElementById("labCanvas");
   const ctx = canvas.getContext("2d");
@@ -56,12 +68,12 @@
   const GRID_SNAP_STORAGE_KEY = "mathPhysicsLab.snapPointToGrid";
   const COLOR_STORAGE_PREFIX = "mathPhysicsLab.plotColor.";
   const PRESET_COLORS = [
-    "#38bdf8", // Sky Blue
-    "#34d399", // Emerald
-    "#f59e0b", // Amber
-    "#f472b6", // Pink
-    "#a78bfa", // Violet
-    "#f87171"  // Coral Red
+    "#2dd4bf", // Estuary Teal
+    "#38bdf8", // Glacier Blue
+    "#4ade80", // Forest Fern
+    "#f59e0b", // Canyon Ochre
+    "#f87171", // Terracotta Coral
+    "#a78bfa"  // Alpine Lupine
   ];
 
   let activeTopic = null;
@@ -78,6 +90,7 @@
   let playbackStatus = "playing"; // "playing" | "paused" | "stopped"
   let isPlaying = true;
   let simPlaybackSpeed = 1;
+  let simPlaybackSpeedFraction = null;
   const MIN_SIM_SPEED = 0.05;
   const MAX_SIM_SPEED = 10;
   let lastTimestamp = 0;
@@ -1182,14 +1195,47 @@
     return 0;
   }
 
+  function cloneParams(src) {
+    if (!src || typeof src !== "object") return {};
+    const copy = { ...src };
+    if (src._paramFractions && typeof src._paramFractions === "object") {
+      copy._paramFractions = { ...src._paramFractions };
+    }
+    return copy;
+  }
+
+  function clearChangedParamFractions(targetParams, prevSnapshot, excludeKey) {
+    if (!targetParams || !prevSnapshot) return;
+    Object.keys(targetParams).forEach(key => {
+      if (key === excludeKey || key.startsWith("_")) return;
+      const nextVal = targetParams[key];
+      const prevVal = prevSnapshot[key];
+      if (
+        typeof nextVal === "number" &&
+        typeof prevVal === "number" &&
+        Math.abs(nextVal - prevVal) > 1e-12
+      ) {
+        clearParamFraction(targetParams, key);
+      }
+    });
+  }
+
   function updateActiveTabTrackerOnParamChange(prevParams) {
     const activeTab = paramTabs[activeTabIndex];
     if (!activeTab || !activeTopic) return;
+    const prevTrackerX = activeTab.trackerX;
     if (typeof activeTopic.transformTrackerX === "function" && prevParams) {
       activeTab.trackerX = activeTopic.transformTrackerX(activeTab.trackerX, prevParams, params);
     }
     if (typeof activeTopic.clampTrackerX === "function") {
       activeTab.trackerX = activeTopic.clampTrackerX(activeTab.trackerX, params);
+    }
+    if (activeTab._trackerFractions) {
+      if (Math.abs(activeTab.trackerX - prevTrackerX) > 1e-12) {
+        activeTab._trackerFractions = null;
+      } else {
+        activeTab._trackerFractions = { x: activeTab._trackerFractions.x || null, y: null };
+      }
     }
   }
 
@@ -1297,7 +1343,7 @@
     if (!activeTab) return;
     params = activeTab.params;
     if (!activeTab.committedParams) {
-      activeTab.committedParams = { ...activeTab.params };
+      activeTab.committedParams = cloneParams(activeTab.params);
     }
     committedSimParams = activeTab.committedParams;
     hasPendingSimCommit = Boolean(activeTab.hasPendingCommit);
@@ -1418,7 +1464,7 @@
     pointEditorCtrl.close();
     const activeTab = paramTabs[activeTabIndex];
     hasPendingSimCommit = false;
-    committedSimParams = { ...params };
+    committedSimParams = cloneParams(params);
     if (activeTab) {
       activeTab.hasPendingCommit = false;
       activeTab.committedParams = committedSimParams;
@@ -1426,7 +1472,9 @@
     if (isMultiTabSim(activeTopic)) {
       resetAllMultiSimTabsToTime(0);
     } else if (activeTopic.onParamChange) {
+      const prevCommitted = { ...committedSimParams };
       activeTopic.onParamChange(committedSimParams, simState);
+      clearChangedParamFractions(committedSimParams, prevCommitted, null);
     }
     updateFormulaAndReadout();
     requestRender();
@@ -1436,7 +1484,8 @@
     resetParamsBtn.addEventListener("click", () => {
       if (!activeTopic || !Array.isArray(activeTopic.sliders)) return;
       pointEditorCtrl.close();
-      hoverCurvePoint = null;
+      clearAllParamFractions(params);
+      params._dragDecimalMode = false;
       activeTopic.sliders.forEach(s => {
         params[s.id] = s.default;
         if (s.unitParam) {
@@ -1469,12 +1518,13 @@
       hasPendingSimCommit = false;
       hasPendingLiveDetailsUpdate = false;
       isDraggingRangeSlider = false;
-      committedSimParams = { ...params };
+      committedSimParams = cloneParams(params);
       const activeTab = paramTabs[activeTabIndex];
       if (activeTab) {
         activeTab.hasPendingCommit = false;
         activeTab.committedParams = committedSimParams;
         activeTab.trackerX = getInitialTrackerX(activeTopic, params);
+        activeTab._trackerFractions = null;
       }
       if (isMultiTabSim(activeTopic)) {
         resetAllMultiSimTabsToTime(0);
@@ -1502,9 +1552,10 @@
       paramTabs.push({
         id: num,
         params: tabParams,
-        committedParams: { ...tabParams },
+        committedParams: cloneParams(tabParams),
         hasPendingCommit: false,
         trackerX: getInitialTrackerX(activeTopic, tabParams),
+        _trackerFractions: null,
         simState: activeTopic.init ? activeTopic.init(tabParams) : {}
       });
       switchParamTab(paramTabs.length - 1);
@@ -1579,6 +1630,7 @@
           } else if (activeTopic.onParamChange) {
             activeTopic.onParamChange(params, simState);
           }
+          clearChangedParamFractions(params, prevParams, s.id);
           updateActiveTabTrackerOnParamChange(prevParams);
           refreshAllParamUI();
           updateFormulaAndReadout();
@@ -1611,6 +1663,10 @@
       inputGroup.className = "param-input-group";
 
       const formatInputDisplay = (val) => {
+        const fracDesc = getParamFraction(params, s.id);
+        if (fracDesc && fracDesc.inline) {
+          return fracDesc.inline;
+        }
         if (typeof s.formatInputValue === "function") {
           return String(s.formatInputValue(val, params));
         }
@@ -1619,8 +1675,8 @@
 
       const textInput = document.createElement("input");
       textInput.type = "text";
-      textInput.inputMode = s.enablePiInput ? "text" : "decimal";
-      textInput.className = s.enablePiInput ? "param-num-input param-num-input-expr" : "param-num-input";
+      textInput.inputMode = "text";
+      textInput.className = "param-num-input param-num-input-expr";
       textInput.id = `num-${s.id}`;
       textInput.value = formatInputDisplay(initialVal);
       textInput.setAttribute("aria-label", t("ui.paramValueAria", { label: getLabel() }));
@@ -1675,11 +1731,13 @@
             if (params[s.unitParam] === opt.value) return;
             const prevParams = { ...params };
             hoverCurvePoint = null;
+            clearParamFraction(params, s.id);
             params[s.unitParam] = opt.value;
             params._dragDecimalMode = false;
             if (activeTopic.onParamChange) {
               activeTopic.onParamChange(params, simState);
             }
+            clearChangedParamFractions(params, prevParams, null);
             updateActiveTabTrackerOnParamChange(prevParams);
             refreshAllParamUI();
             updateFormulaAndReadout();
@@ -1877,7 +1935,7 @@
         syncPresetsAndReadout();
       };
 
-      function applyValue(val, source) {
+      function applyValue(val, source, symbolicDesc) {
         let clampedVal = val;
         if (typeof s.strictMin === "number" && clampedVal < s.strictMin) {
           clampedVal = s.strictMin;
@@ -1889,8 +1947,17 @@
         hoverCurvePoint = null;
         params[s.id] = clampedVal;
         if (source === "range") {
+          clearParamFraction(params, s.id);
           params._dragDecimalMode = true;
-        } else if (source === "preset" || source === "text") {
+        } else if (source === "preset") {
+          clearParamFraction(params, s.id);
+          params._dragDecimalMode = false;
+        } else if (source === "text") {
+          if (symbolicDesc && Math.abs(clampedVal - val) <= 1e-9) {
+            setParamFraction(params, s.id, symbolicDesc);
+          } else {
+            clearParamFraction(params, s.id);
+          }
           params._dragDecimalMode = false;
         }
         if (pointEditorCtrl.isOpen()) {
@@ -1905,6 +1972,7 @@
           if (activeTopic.onParamChange) {
             activeTopic.onParamChange(params, simState);
           }
+          clearChangedParamFractions(params, prevParams, s.id);
           updateActiveTabTrackerOnParamChange(prevParams);
         }
         if (source !== "range") {
@@ -1939,22 +2007,24 @@
             params[s.unitParam] = "rad";
             params._lastAngleUnit = "rad";
             if (!userEdited) {
+              const piSym = parseSymbolicInput("π");
               textInput.focus();
               textInput.value = "π";
               textInput.setSelectionRange(1, 1);
               textInput.dataset.userEdited = "true";
-              applyValue(Number(Math.PI.toPrecision(8)), "text");
+              applyValue(Number(Math.PI.toPrecision(8)), "text", piSym.descriptor);
               return;
             }
             refreshAllParamUI();
           }
 
           if (!isFocused && !userEdited) {
+            const piSym = parseSymbolicInput("π");
             textInput.focus();
             textInput.value = "π";
             textInput.setSelectionRange(1, 1);
             textInput.dataset.userEdited = "true";
-            applyValue(Number(Math.PI.toPrecision(8)), "text");
+            applyValue(Number(Math.PI.toPrecision(8)), "text", piSym.descriptor);
             return;
           }
 
@@ -2006,7 +2076,8 @@
           return;
         }
 
-        const parsed = parseNumericInput(normalized);
+        const symRes = parseSymbolicInput(normalized);
+        const parsed = symRes.value;
         if (Number.isFinite(parsed)) {
           const outOfStrictBounds =
             (typeof s.strictMin === "number" && parsed < s.strictMin) ||
@@ -2014,7 +2085,7 @@
           if (outOfStrictBounds) {
             textInput.classList.add("invalid");
           } else {
-            applyValue(Number(parsed.toPrecision(8)), "text");
+            applyValue(Number(parsed.toPrecision(8)), "text", symRes.descriptor);
           }
         } else {
           textInput.classList.add("invalid");
@@ -2317,7 +2388,7 @@
     nextTabNumber = 1;
     const firstNum = nextTabNumber++;
     const initialParams = createDefaultParams(activeTopic, getSavedPlotColor(activeTopic));
-    const initialCommitted = { ...initialParams };
+    const initialCommitted = cloneParams(initialParams);
     paramTabs = [
       {
         id: firstNum,
@@ -2376,17 +2447,24 @@
       btn.setAttribute("aria-pressed", String(isActive));
     });
     if (simSpeedInput && !fromTextInput) {
-      simSpeedInput.value = String(Number(simPlaybackSpeed.toPrecision(4)));
+      simSpeedInput.value = simPlaybackSpeedFraction && simPlaybackSpeedFraction.inline
+        ? simPlaybackSpeedFraction.inline
+        : String(Number(simPlaybackSpeed.toPrecision(4)));
     }
     if (simSpeedCustomWrap) {
       simSpeedCustomWrap.classList.remove("invalid");
     }
   }
 
-  function setSimPlaybackSpeed(rawVal, source) {
+  function setSimPlaybackSpeed(rawVal, source, symDesc) {
     if (!Number.isFinite(rawVal)) return;
     const clamped = Math.min(MAX_SIM_SPEED, Math.max(MIN_SIM_SPEED, Number(rawVal.toPrecision(4))));
     simPlaybackSpeed = clamped;
+    if (source === "preset") {
+      simPlaybackSpeedFraction = null;
+    } else if (source === "text") {
+      simPlaybackSpeedFraction = symDesc && Math.abs(clamped - rawVal) < 1e-4 ? symDesc : null;
+    }
     syncSimSpeedUI(source === "text");
   }
 
@@ -2394,7 +2472,7 @@
     btn.addEventListener("click", () => {
       const val = Number(btn.dataset.speed);
       if (Number.isFinite(val)) {
-        setSimPlaybackSpeed(val, "preset");
+        setSimPlaybackSpeed(val, "preset", null);
       }
     });
   });
@@ -2407,9 +2485,10 @@
         if (simSpeedCustomWrap) simSpeedCustomWrap.classList.remove("invalid");
         return;
       }
-      const parsed = parseNumericInput(normalized);
+      const symRes = parseSymbolicInput(normalized);
+      const parsed = symRes.value;
       if (Number.isFinite(parsed) && parsed > 0) {
-        setSimPlaybackSpeed(parsed, "text");
+        setSimPlaybackSpeed(parsed, "text", symRes.descriptor);
       } else if (simSpeedCustomWrap) {
         simSpeedCustomWrap.classList.add("invalid");
       }
@@ -2488,7 +2567,7 @@
         isDraggingRangeSlider = false;
         hasPendingSimCommit = false;
         hasPendingLiveDetailsUpdate = false;
-        committedSimParams = { ...params };
+        committedSimParams = cloneParams(params);
         const activeTab = paramTabs[activeTabIndex];
         if (activeTab) {
           activeTab.hasPendingCommit = false;
@@ -2921,6 +3000,7 @@
           );
           if (snap) {
             pointEditorCtrl.close();
+            activeTab._trackerFractions = null;
             applySimTime(snap.t);
             draggingTabIndex = activeTabIndex;
             draggingHandleId = null;
@@ -2986,6 +3066,7 @@
           });
           if (snap) {
             pointEditorCtrl.close();
+            const prevParams = { ...activeTab.params };
             const res = activeTopic.dragInteractiveHandle(
               snap.handleId,
               snap.x,
@@ -2994,6 +3075,9 @@
               viewState,
               { snapToGrid: snapPointToGrid }
             );
+            activeTab.params._dragDecimalMode = true;
+            clearChangedParamFractions(activeTab.params, prevParams, null);
+            activeTab._trackerFractions = null;
             if (res && res.paramsChanged) {
               refreshAllParamUI();
               updateFormulaAndReadout();
@@ -3060,6 +3144,7 @@
         );
         if (snap) {
           pointEditorCtrl.close();
+          activeTab._trackerFractions = null;
           activeTab.trackerX = snap.x;
           draggingTabIndex = activeTabIndex;
           draggingSimTime = false;
@@ -3171,6 +3256,7 @@
         );
         if (snap) {
           pointEditorCtrl.close();
+          activeTab._trackerFractions = null;
           applySimTime(snap.t);
           draggingTabIndex = activeTabIndex;
           draggingHandleId = null;
@@ -3239,6 +3325,7 @@
         });
         if (snap) {
           pointEditorCtrl.close();
+          const prevParams = { ...activeTab.params };
           const res = activeTopic.dragInteractiveHandle(
             snap.handleId,
             snap.x,
@@ -3247,6 +3334,9 @@
             viewState,
             { snapToGrid: snapPointToGrid }
           );
+          activeTab.params._dragDecimalMode = true;
+          clearChangedParamFractions(activeTab.params, prevParams, null);
+          activeTab._trackerFractions = null;
           if (res && res.paramsChanged) {
             refreshAllParamUI();
             updateFormulaAndReadout();
@@ -3316,6 +3406,7 @@
       );
       if (snap) {
         pointEditorCtrl.close();
+        activeTab._trackerFractions = null;
         activeTab.trackerX = snap.x;
         draggingTabIndex = activeTabIndex;
         draggingSimTime = false;
@@ -3417,6 +3508,11 @@
         { snapToGrid: snapPointToGrid }
       );
       if (res && res.paramsChanged) {
+        targetParams._dragDecimalMode = true;
+        clearChangedParamFractions(targetParams, prevParams, null);
+        if (paramTabs[activeTabIndex]) {
+          paramTabs[activeTabIndex]._trackerFractions = null;
+        }
         if (activeTopic.animated) {
           hasPendingSimCommit = true;
           if (paramTabs[activeTabIndex]) {
@@ -3427,6 +3523,7 @@
           if (activeTopic.onParamChange) {
             activeTopic.onParamChange(targetParams, simState);
           }
+          clearChangedParamFractions(targetParams, prevParams, null);
           updateActiveTabTrackerOnParamChange(prevParams);
           refreshAllParamUI();
           updateFormulaAndReadout();
@@ -3452,6 +3549,7 @@
         { snapToGrid: snapPointToGrid }
       );
       if (snap) {
+        tab._trackerFractions = null;
         applySimTime(snap.t);
       }
       hoverCurvePoint = null;
@@ -3467,6 +3565,7 @@
         const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, viewState);
         const worldX = (mx - cx) / scale;
         const worldY = (cy - my) / scale;
+        const prevParams = { ...tab.params };
         const res = activeTopic.dragInteractiveHandle(
           draggingHandleId,
           worldX,
@@ -3475,6 +3574,9 @@
           viewState,
           { snapToGrid: snapPointToGrid }
         );
+        tab.params._dragDecimalMode = true;
+        clearChangedParamFractions(tab.params, prevParams, null);
+        tab._trackerFractions = null;
         if (res && res.paramsChanged) {
           refreshAllParamUI();
           updateFormulaAndReadout();
@@ -3497,6 +3599,7 @@
         my,
         { snapToGrid: snapPointToGrid }
       );
+      tab._trackerFractions = null;
       tab.trackerX = typeof activeTopic.clampTrackerX === "function"
         ? activeTopic.clampTrackerX(nextX, tab.params)
         : nextX;
@@ -3864,6 +3967,9 @@
       if (continuous) {
         const maxDuration = getMultiSimMaxDuration();
         sharedSimTime += dt * simPlaybackSpeed;
+        paramTabs.forEach(tab => {
+          tab._trackerFractions = null;
+        });
         if (maxDuration <= 0 || sharedSimTime > maxDuration) {
           sharedSimTime = 0;
           paramTabs.forEach(tab => {
@@ -3891,6 +3997,9 @@
     ctx.clearRect(0, 0, width, height);
     pointHitTargets = {};
     canvasEngine.setPointHitTargetsMap(pointHitTargets);
+    if (typeof canvasEngine.setTrackerFractionsMap === "function") {
+      canvasEngine.setTrackerFractionsMap(paramTabs.map(tab => (tab && tab._trackerFractions) || null));
+    }
     if (typeof canvasEngine.setAnnotationVisibility === "function") {
       const alwaysShow = Boolean(activeTopic && activeTopic.alwaysShowPoint);
       canvasEngine.setAnnotationVisibility({

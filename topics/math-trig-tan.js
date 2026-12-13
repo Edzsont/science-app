@@ -37,6 +37,7 @@
     },
     getLiveValuesHTML(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+      const lv = (key) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, 2) : fix(p[key]));
       const omega = T.getOmega(p);
       const periodText = Math.abs(omega) >= 1e-6
         ? window.t("math.period", { T: fix(Math.PI / Math.abs(omega)) })
@@ -47,8 +48,8 @@
             step: fix(Math.PI / Math.abs(omega))
           })
         : (Math.abs(Math.cos(p.phi)) < 1e-4 ? window.t("math.tanUndefinedEverywhere") : window.t("math.noAsymptotes"));
-      const rangeVal = Math.abs(p.A) >= 1e-6 ? "(-∞, +∞)" : `{${fix(p.c)}}`;
-      return `${window.t("math.scaleA", { val: fix(p.A) })}<br>` +
+      const rangeVal = Math.abs(p.A) >= 1e-6 ? "(-∞, +∞)" : `{${lv("c")}}`;
+      return `${window.t("math.scaleA", { val: lv("A") })}<br>` +
              `${T.formatFreqSummary(p)}<br>` +
              `${periodText}<br>` +
              `${asymText}<br>` +

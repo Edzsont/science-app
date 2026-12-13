@@ -187,7 +187,35 @@
     p._dragDecimalMode = true;
   }
 
-  function formatReadoutRowValue(val, unit, isInput, preferDecimal) {
+  function formatReadoutRowValue(val, unit, isInput, preferDecimal, userFrac) {
+    if (isInput && !preferDecimal && userFrac) {
+      if (unit === "rad") {
+        const dec = `(${fixNum(val, 2)} rad)`;
+        if (userFrac.kind === "pi") {
+          if (userFrac.isFraction) {
+            return {
+              value: `${userFrac.inline} ${dec}`,
+              fraction: { sign: userFrac.sign, num: userFrac.numText, den: userFrac.denText },
+              suffix: dec
+            };
+          }
+          return { value: `${userFrac.inline} ${dec}`, fraction: null, suffix: "" };
+        }
+        if (userFrac.isFraction) {
+          return {
+            value: `${userFrac.inline} rad ${dec}`,
+            fraction: { sign: userFrac.sign, num: userFrac.numText, den: userFrac.denText },
+            suffix: `rad ${dec}`
+          };
+        }
+      } else if (userFrac.isFraction) {
+        return {
+          value: `${userFrac.inline}°`,
+          fraction: { sign: userFrac.sign, num: userFrac.numText, den: userFrac.denText },
+          suffix: "°"
+        };
+      }
+    }
     if (unit === "rad") {
       if (preferDecimal) {
         if (Math.abs(val) < 1e-7) {
@@ -245,9 +273,12 @@
       ? translate("math.unitCircleReadoutNegative", "Negative")
       : translate("math.unitCircleReadoutPositive", "Positive");
 
-    const inputFormatted = formatReadoutRowValue(actual, unit, true, a.preferDecimal);
-    const oppositeFormatted = formatReadoutRowValue(oppositeVal, unit, false, a.preferDecimal);
-    const smallestFormatted = formatReadoutRowValue(smallest, unit, false, a.preferDecimal);
+    const userFrac = !a.preferDecimal && window.getLabParamFraction
+      ? window.getLabParamFraction(p, "angle")
+      : null;
+    const inputFormatted = formatReadoutRowValue(actual, unit, true, a.preferDecimal, userFrac);
+    const oppositeFormatted = formatReadoutRowValue(oppositeVal, unit, false, a.preferDecimal, null);
+    const smallestFormatted = formatReadoutRowValue(smallest, unit, false, a.preferDecimal, null);
 
     return [
       {
@@ -289,29 +320,57 @@
     return window.t("math.quadrantIV");
   }
 
-  function getAngleBadgeSpec(a) {
+  function getAngleBadgeSpec(a, p) {
+    const userFrac = !a.preferDecimal && p && window.getLabParamFraction
+      ? window.getLabParamFraction(p, "angle")
+      : null;
     if (a.unit === "rad") {
       if (a.preferDecimal) {
         const txt = Math.abs(a.rawAngle) < 1e-7 ? "0" : fixNum(a.rawAngle, 2);
         return {
           fraction: null,
+          suffix: "",
           text: `α = ${txt} rad`
+        };
+      }
+      if (userFrac) {
+        if (userFrac.kind === "pi") {
+          return {
+            fraction: userFrac.isFraction ? userFrac : null,
+            suffix: "",
+            text: `α = ${userFrac.inline}`
+          };
+        }
+        return {
+          fraction: userFrac.isFraction ? userFrac : null,
+          suffix: " rad",
+          text: `α = ${userFrac.inline} rad`
         };
       }
       const desc = getRationalPiDescriptor(a.rawAngle, 5e-5);
       if (desc) {
         return {
           fraction: desc.isFraction ? desc : null,
+          suffix: "",
           text: `α = ${desc.inline}`
         };
       }
       return {
         fraction: null,
+        suffix: "",
         text: `α = ${formatExactAngleEcho(a.rawAngle)} rad`
+      };
+    }
+    if (userFrac && !a.preferDecimal) {
+      return {
+        fraction: userFrac.isFraction ? userFrac : null,
+        suffix: "°",
+        text: `α = ${userFrac.inline}°`
       };
     }
     return {
       fraction: null,
+      suffix: "",
       text: `α = ${formatExactAngleEcho(a.rawAngle)}°`
     };
   }
@@ -377,91 +436,15 @@
     }
 
     const canvasEngine = window.LabCore && window.LabCore.canvas;
-    if (!canvasEngine || typeof canvasEngine.placeNonOverlappingLabelBox !== "function") return;
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
-
-    const frac = badgeSpec.fraction;
-    const prefix = "α = ";
-    const signStr = frac.sign ? "-" : "";
-    const prefixFont = "600 11px monospace";
-    const fracFont = "600 10.5px monospace";
-
-    ctx.save();
-    ctx.font = prefixFont;
-    const prefixW = ctx.measureText(prefix).width;
-    const signW = signStr ? ctx.measureText(signStr).width + 2 : 0;
-
-    ctx.font = fracFont;
-    const numW = ctx.measureText(frac.numText).width;
-    const denW = ctx.measureText(frac.denText).width;
-    const fracColW = Math.ceil(Math.max(numW, denW)) + 4;
-
-    const padX = 7;
-    const boxW = Math.ceil(padX * 2 + prefixW + signW + fracColW);
-    const boxH = 31;
-
-    const placed = canvasEngine.placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
+    if (!canvasEngine || typeof canvasEngine.drawTokenBadge !== "function") return;
+    const tokens = badgeSpec.suffix
+      ? ["α = ", badgeSpec.fraction, badgeSpec.suffix]
+      : ["α = ", badgeSpec.fraction];
+    canvasEngine.drawTokenBadge(ctx, width, height, px, py, tokens, color, {
       align: (opts && opts.align) || "center",
       valign: (opts && opts.valign) || "above",
       anchorRadius: (opts && opts.anchorRadius) || 5
     });
-
-    const r = 5;
-    ctx.beginPath();
-    ctx.moveTo(placed.lx + r, placed.ly);
-    ctx.lineTo(placed.lx + boxW - r, placed.ly);
-    ctx.quadraticCurveTo(placed.lx + boxW, placed.ly, placed.lx + boxW, placed.ly + r);
-    ctx.lineTo(placed.lx + boxW, placed.ly + boxH - r);
-    ctx.quadraticCurveTo(placed.lx + boxW, placed.ly + boxH, placed.lx + boxW - r, placed.ly + boxH);
-    ctx.lineTo(placed.lx + r, placed.ly + boxH);
-    ctx.quadraticCurveTo(placed.lx, placed.ly + boxH, placed.lx, placed.ly + boxH - r);
-    ctx.lineTo(placed.lx, placed.ly + r);
-    ctx.quadraticCurveTo(placed.lx, placed.ly, placed.lx + r, placed.ly);
-    ctx.closePath();
-
-    ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.94)" : "rgba(15, 23, 42, 0.92)";
-    ctx.fill();
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.78;
-    ctx.lineWidth = 1.25;
-    ctx.stroke();
-
-    const textColor = isLight ? "#0f172a" : "#e2e8f0";
-    const midY = placed.ly + boxH / 2;
-    const barY = Math.floor(midY) + 0.5;
-    let curX = placed.lx + padX;
-
-    ctx.globalAlpha = 0.98;
-    ctx.fillStyle = textColor;
-    ctx.font = prefixFont;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(prefix, curX, midY + 0.5);
-    curX += prefixW;
-
-    if (signStr) {
-      ctx.fillText(signStr, curX, midY + 0.5);
-      curX += signW;
-    }
-
-    const fracCenterX = curX + fracColW / 2;
-    ctx.font = fracFont;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(frac.numText, fracCenterX, midY - 6.5);
-    ctx.fillText(frac.denText, fracCenterX, midY + 7);
-
-    ctx.beginPath();
-    ctx.moveTo(curX + 1, barY);
-    ctx.lineTo(curX + fracColW - 1, barY);
-    ctx.strokeStyle = textColor;
-    ctx.globalAlpha = 0.88;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    ctx.restore();
   }
 
   window.registerTopic({
@@ -551,9 +534,23 @@
     },
     getFormulaLatex(p) {
       const a = getAngleState(p);
-      const angleLatex = a.unit === "rad"
-        ? String.raw`\alpha = ${fixNum(a.rawAngle, 2)}\text{ rad}`
-        : String.raw`\alpha = ${fixNum(a.rawAngle, 1)}^\circ`;
+      const userFrac = !a.preferDecimal && window.getLabParamFraction
+        ? window.getLabParamFraction(p, "angle")
+        : null;
+      let angleLatex;
+      if (a.unit === "rad") {
+        if (userFrac && userFrac.kind === "pi") {
+          angleLatex = String.raw`\alpha = ${userFrac.latex}`;
+        } else if (userFrac) {
+          angleLatex = String.raw`\alpha = ${userFrac.latex}\text{ rad}`;
+        } else {
+          angleLatex = String.raw`\alpha = ${fixNum(a.rawAngle, 2)}\text{ rad}`;
+        }
+      } else {
+        angleLatex = userFrac
+          ? String.raw`\alpha = ${userFrac.latex}^\circ`
+          : String.raw`\alpha = ${fixNum(a.rawAngle, 1)}^\circ`;
+      }
       return [
         angleLatex,
         String.raw`\cos(\alpha) = ${fixNum(a.cos, 3)}, \quad \sin(\alpha) = ${fixNum(a.sin, 3)}`
@@ -561,8 +558,17 @@
     },
     getLiveValuesHTML(p) {
       const a = getAngleState(p);
-      const piFrac = formatExactPiFraction(a.rad);
-      const piSuffix = piFrac && piFrac !== "0" ? ` = ${piFrac}` : "";
+      const userFrac = !a.preferDecimal && window.getLabParamFraction
+        ? window.getLabParamFraction(p, "angle")
+        : null;
+      const formatFracHtml = window.LabCore && window.LabCore.utils && window.LabCore.utils.formatFractionHTML;
+      let piSuffix = "";
+      if (userFrac && userFrac.kind === "pi" && formatFracHtml) {
+        piSuffix = ` = ${formatFracHtml(userFrac)}`;
+      } else {
+        const piFrac = formatExactPiFraction(a.rad);
+        piSuffix = piFrac && piFrac !== "0" ? ` = ${piFrac}` : "";
+      }
       const tanLine = Math.abs(a.cos) >= 1e-6
         ? window.t("math.unitCircleTan", { val: fixNum(a.sin / a.cos, 3) })
         : window.t("math.unitCircleTanUndefined");
@@ -886,7 +892,7 @@
 
         const bisector = -arcRad / 2;
         const lblR = arcR + (extraTurns > 0 ? Math.min(3, extraTurns) * 5 : 0) + 20;
-        const angleBadgeSpec = getAngleBadgeSpec(a);
+        const angleBadgeSpec = getAngleBadgeSpec(a, p);
         drawAngleBadge(
           ctx,
           width,

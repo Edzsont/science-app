@@ -54,32 +54,34 @@ window.registerTopic({
       const clean = Number(Number(n).toPrecision(8));
       return clean === 0 ? 0 : clean;
     };
+    const ltx = (key, opts) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key, opts) : String(fmt(p[key])));
     const effA = fmt(p.a);
     const b = fmt(p.b);
     const c = fmt(p.c);
-    const coeffA = effA === 1 ? "" : effA === -1 ? "-" : `${effA}`;
+    const coeffA = effA === 1 ? "" : effA === -1 ? "-" : ltx("a");
     const xTerm = p.signX === -1 ? "-x" : "x";
     const signB = b >= 0 ? "+" : "-";
     const signC = c >= 0 ? "+" : "-";
-    const inner = b === 0 ? xTerm : `${xTerm} ${signB} ${fmt(Math.abs(b))}`;
-    const outer = c === 0 ? "" : ` ${signC} ${fmt(Math.abs(c))}`;
+    const inner = b === 0 ? xTerm : `${xTerm} ${signB} ${ltx("b", { abs: true })}`;
+    const outer = c === 0 ? "" : ` ${signC} ${ltx("c", { abs: true })}`;
     return String.raw`f(x) = ${coeffA}\sqrt{${inner}}${outer}`;
   },
   getLiveValuesHTML(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const live = (key, d, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, d, opts) : fix(p[key]));
     const effA = p.a;
-    const startX = -p.b / p.signX;
-    const startY = p.c;
+    const startXHtml = live("b", 2, { negate: p.signX > 0 });
+    const startYHtml = live("c", 2);
 
     const domainText = p.signX > 0
-      ? `[${fix(startX)}, +∞)`
-      : `(-∞, ${fix(startX)}]`;
+      ? `[${startXHtml}, +∞)`
+      : `(-∞, ${startXHtml}]`;
 
     const rangeText = effA > 0
-      ? `[${fix(startY)}, +∞)`
+      ? `[${startYHtml}, +∞)`
       : effA < 0
-      ? `(-∞, ${fix(startY)}]`
-      : `{${fix(startY)}}`;
+      ? `(-∞, ${startYHtml}]`
+      : `{${startYHtml}}`;
 
     let xInterceptText = window.t("math.noXIntercept");
     if (Math.abs(effA) >= 1e-6) {
@@ -93,10 +95,10 @@ window.registerTopic({
     }
 
     const yInterceptText = p.b >= 0
-      ? window.t("math.yIntercept", { y: fix(effA * Math.sqrt(p.b) + p.c) })
+      ? window.t("math.yIntercept", { y: Math.abs(p.b) < 1e-9 ? startYHtml : fix(effA * Math.sqrt(p.b) + p.c) })
       : window.t("math.noRealYInterceptSqrt");
 
-    return `${window.t("math.endpoint", { x: fix(startX), y: fix(startY) })}<br>` +
+    return `${window.t("math.endpoint", { x: startXHtml, y: startYHtml })}<br>` +
            `${window.t("math.domain", { val: domainText })}<br>` +
            `${window.t("math.range", { val: rangeText })}<br>` +
            `${xInterceptText}<br>${yInterceptText}`;
@@ -146,15 +148,16 @@ window.registerTopic({
   },
   getTransformGizmo(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const cVal = (key, d, opts) => (window.formatLabCanvasVal ? window.formatLabCanvasVal(p, key, d, opts) : fix(p[key]));
     const sx = -p.b / (p.signX || 1);
     const sy = p.c;
     return {
       anchor: { x: sx, y: sy },
       controls: [
-        { id: "anchor", kind: "anchor", readout: `(${fix(sx)}; ${fix(sy)})` },
-        { id: "shiftX", kind: "shiftX", readout: `b = ${fix(p.b)}` },
-        { id: "shiftY", kind: "shiftY", readout: `c = ${fix(p.c)}` },
-        { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: `a = ${fix(p.a)}` }
+        { id: "anchor", kind: "anchor", readout: ["(", cVal("b", 2, { negate: (p.signX || 1) > 0 }), "; ", cVal("c", 2), ")"] },
+        { id: "shiftX", kind: "shiftX", readout: ["b = ", cVal("b", 2)] },
+        { id: "shiftY", kind: "shiftY", readout: ["c = ", cVal("c", 2)] },
+        { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: ["a = ", cVal("a", 2)] }
       ]
     };
   },

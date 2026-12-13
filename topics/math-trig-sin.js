@@ -21,15 +21,20 @@
     },
     getLiveValuesHTML(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+      const lv = (key, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, 2, opts) : fix(p[key]));
       const omega = T.getOmega(p);
       const amp = Math.abs(p.A);
+      const ampLive = lv("A", { negate: Number(p.A) < 0 });
+      const rangeStr = amp < 1e-9
+        ? `[${lv("c")}, ${lv("c")}]`
+        : `[${fix(p.c - amp)}, ${fix(p.c + amp)}]`;
       const periodText = Math.abs(omega) >= 1e-6
         ? window.t("math.period", { T: fix((2 * Math.PI) / Math.abs(omega)) })
         : window.t("math.constantOmegaZero");
-      return `${window.t("math.amplitude", { val: fix(amp) })}<br>` +
+      return `${window.t("math.amplitude", { val: ampLive })}<br>` +
              `${T.formatFreqSummary(p)}<br>` +
              `${periodText}<br>` +
-             `${window.t("math.range", { val: `[${fix(p.c - amp)}, ${fix(p.c + amp)}]` })}`;
+             `${window.t("math.range", { val: rangeStr })}`;
     },
     getDefaultTrackerX(p) {
       return T.getDefaultWaveTrackerX(p);

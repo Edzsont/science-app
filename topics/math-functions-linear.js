@@ -64,23 +64,30 @@
         const clean = Number(Number(n).toPrecision(8));
         return clean === 0 ? 0 : clean;
       };
+      const ltx = (key, opts) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key, opts) : String(fmt(p[key])));
       const lhs = context && context.formulaStyle === "equation" ? "y" : "f(x)";
       const m = fmt(p.m);
       const b = fmt(p.b);
       if (m === 0) {
-        return String.raw`${lhs} = ${b}`;
+        return String.raw`${lhs} = ${ltx("b")}`;
       }
-      const slopeTerm = m === 1 ? "x" : m === -1 ? "-x" : `${m}x`;
-      const interceptTerm = b === 0 ? "" : ` ${b >= 0 ? "+" : "-"} ${fmt(Math.abs(b))}`;
+      const slopeTerm = ltx("m", { coeffFor: "x" });
+      const interceptTerm = b === 0 ? "" : ` ${b >= 0 ? "+" : "-"} ${ltx("b", { abs: true })}`;
       return String.raw`${lhs} = ${slopeTerm}${interceptTerm}`;
     },
     getLiveValuesHTML(p) {
       const fix = (n, d) => (window.formatLabFixed ? window.formatLabFixed(n, d === undefined ? 2 : d) : Number(n).toFixed(d === undefined ? 2 : d));
+      const live = (key, d, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, d, opts) : fix(p[key], d));
       const rad = Math.atan(p.m);
       const deg = Number.isFinite(Number(p.phi)) ? Number(p.phi) : (rad * 180) / Math.PI;
       let xIntText = window.t("math.noXIntercept");
       if (Math.abs(p.m) >= 1e-6) {
-        xIntText = window.t("math.xIntercept", { x: fix(-p.b / p.m) });
+        const xIntVal = Math.abs(p.m - 1) < 1e-9
+          ? live("b", 2, { negate: true })
+          : Math.abs(p.m + 1) < 1e-9
+          ? live("b", 2)
+          : fix(-p.b / p.m);
+        xIntText = window.t("math.xIntercept", { x: xIntVal });
       } else if (Math.abs(p.b) < 1e-6) {
         xIntText = window.t("math.xInterceptAll");
       }
@@ -89,9 +96,9 @@
         : p.m < -1e-6
         ? window.t("math.strictlyDecreasing")
         : window.t("math.constantHorizontal");
-      return `${window.t("math.slopeTangent", { m: fix(p.m) })}<br>` +
-             `${window.t("math.inclinationAngle", { deg: fix(deg, 1), rad: fix(rad, 3) })}<br>` +
-             `${window.t("math.yIntercept", { y: fix(p.b) })}<br>` +
+      return `${window.t("math.slopeTangent", { m: live("m") })}<br>` +
+             `${window.t("math.inclinationAngle", { deg: live("phi", 1), rad: fix(rad, 3) })}<br>` +
+             `${window.t("math.yIntercept", { y: live("b") })}<br>` +
              `${xIntText}<br>` +
              `${trend}`;
     },
@@ -121,17 +128,19 @@
     },
     getTransformGizmo(p) {
       const fix = (n, d) => (window.formatLabFixed ? window.formatLabFixed(n, d === undefined ? 2 : d) : Number(n).toFixed(d === undefined ? 2 : d));
+      const cVal = (key, d, opts) => (window.formatLabCanvasVal ? window.formatLabCanvasVal(p, key, d, opts) : fix(p[key], d));
       const ax = Number.isFinite(Number(p && p._gizmoAnchorX)) ? Number(p._gizmoAnchorX) : 0;
       const ay = p.m * ax + p.b;
       const angleRad = Math.atan(p.m);
       const deg = Number.isFinite(Number(p && p.phi)) ? Number(p.phi) : (angleRad * 180) / Math.PI;
+      const ayTok = Math.abs(ax) < 1e-9 ? cVal("b", 2) : fix(ay);
       return {
         anchor: { x: ax, y: ay },
         controls: [
-          { id: "anchor", kind: "anchor", readout: `(${fix(ax)}; ${fix(ay)})` },
-          { id: "shiftX", kind: "shiftX", readout: `x = ${fix(ax)} | b = ${fix(p.b)}` },
-          { id: "shiftY", kind: "shiftY", readout: `b = ${fix(p.b)}` },
-          { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: `m = tan(φ) = ${fix(p.m)} (${fix(deg, 1)}°)` },
+          { id: "anchor", kind: "anchor", readout: ["(", fix(ax), "; ", ayTok, ")"] },
+          { id: "shiftX", kind: "shiftX", readout: ["x = ", fix(ax), " | b = ", cVal("b", 2)] },
+          { id: "shiftY", kind: "shiftY", readout: ["b = ", cVal("b", 2)] },
+          { id: "stretchY", kind: "stretchY", offsetX: -44, offsetY: 0, readout: ["m = tan(φ) = ", cVal("m", 2), " (", cVal("phi", 1), "°)"] },
           {
             id: "rotate",
             kind: "rotate",
@@ -140,7 +149,7 @@
             angleRad,
             radiusPx: 72,
             showAngleFromZero: true,
-            readout: `φ = ${fix(deg, 1)}° | m = tan(φ) = ${fix(p.m)}`
+            readout: ["φ = ", cVal("phi", 1), "° | m = tan(φ) = ", cVal("m", 2)]
           }
         ]
       };

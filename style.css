@@ -1,47 +1,67 @@
 :root {
   color-scheme: dark;
-  --bg: #0f172a;
-  --surface: #1e293b;
-  --surface-alt: #263349;
-  --border: #334155;
-  --text: #f1f5f9;
-  --text-muted: #94a3b8;
-  --primary: #38bdf8;
-  --primary-soft: rgba(56, 189, 248, 0.16);
-  --on-primary: #0f172a;
-  --accent: #818cf8;
-  --accent-soft: rgba(129, 140, 248, 0.2);
-  --on-accent: #0f172a;
+  /* Surfaces — Deep Abyss & Dark Slate */
+  --bg: #0d1314;
+  --surface: #141d1f;
+  --surface-alt: #1d292c;
+  --border: #28373b;
+
+  /* Typography — Seafoam & Fog */
+  --text: #e6f0ee;
+  --text-muted: #8fa6a8;
+
+  /* Primary (Bioluminescent Teal) & Secondary Accent (Glacier Sky) */
+  --primary: #2dd4bf;
+  --primary-soft: rgba(45, 212, 191, 0.16);
+  --on-primary: #071a18;
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.18);
+  --on-accent: #081826;
+
+  /* Semantic Status */
   --danger: #f87171;
-  --success: #34d399;
-  --canvas-bg: #0b1120;
-  --overlay-bg: rgba(15, 23, 42, 0.82);
-  --formula-generic-bg: rgba(15, 23, 42, 0.65);
-  --swatch-active-border: #ffffff;
-  --shadow-drawer: 0 18px 40px rgba(0, 0, 0, 0.5);
+  --danger-soft: rgba(248, 113, 113, 0.18);
+  --success: #4ade80;
+
+  /* Canvas & Overlays */
+  --canvas-bg: #090e0f;
+  --overlay-bg: rgba(20, 29, 31, 0.84);
+  --formula-generic-bg: rgba(13, 19, 20, 0.65);
+  --swatch-active-border: #e6f0ee;
+  --shadow-drawer: 0 18px 40px rgba(3, 8, 9, 0.58);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f1f5f9;
+  /* Surfaces — Mist White, Pure Snow & Soft Lichen */
+  --bg: #f4f7f6;
   --surface: #ffffff;
-  --surface-alt: #f8fafc;
-  --border: #cbd5e1;
-  --text: #0f172a;
-  --text-muted: #475569;
-  --primary: #0284c7;
-  --primary-soft: rgba(2, 132, 199, 0.12);
+  --surface-alt: #e8efed;
+  --border: #cddbd7;
+
+  /* Typography — Dark Pine & Weathered Slate */
+  --text: #102022;
+  --text-muted: #4a6163;
+
+  /* Primary (Deep Spruce) & Secondary Accent (Fjord Blue) */
+  --primary: #0f766e;
+  --primary-soft: rgba(15, 118, 110, 0.12);
   --on-primary: #ffffff;
-  --accent: #4f46e5;
-  --accent-soft: rgba(79, 70, 229, 0.12);
+  --accent: #0369a1;
+  --accent-soft: rgba(3, 105, 161, 0.12);
   --on-accent: #ffffff;
+
+  /* Semantic Status */
   --danger: #dc2626;
-  --success: #059669;
-  --canvas-bg: #ffffff;
+  --danger-soft: rgba(220, 38, 38, 0.12);
+  --success: #15803d;
+
+  /* Canvas & Overlays */
+  --canvas-bg: #f7faf9;
   --overlay-bg: rgba(255, 255, 255, 0.9);
-  --formula-generic-bg: rgba(226, 232, 240, 0.55);
-  --swatch-active-border: #0f172a;
-  --shadow-drawer: 0 18px 40px rgba(15, 23, 42, 0.16);
+  --formula-generic-bg: rgba(232, 239, 237, 0.72);
+  --swatch-active-border: #102022;
+  --shadow-drawer: 0 18px 40px rgba(16, 32, 34, 0.14);
 }
 
 * {
@@ -905,7 +925,7 @@ body {
 
 .point-editor-input.invalid {
   border-color: var(--danger);
-  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.28);
+  box-shadow: 0 0 0 2px var(--danger-soft);
 }
 
 /* Inspector Panel */
@@ -1145,7 +1165,7 @@ body {
 
 .param-tab-close:hover {
   color: var(--danger);
-  background: rgba(248, 113, 113, 0.12);
+  background: var(--danger-soft);
 }
 
 .param-tab-close:focus-visible {
@@ -1191,7 +1211,7 @@ body {
 
 .param-num-input:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 
 .param-num-input.invalid {

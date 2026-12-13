@@ -346,7 +346,27 @@
       snapShiftY: (v, step) => snapToGrid ? snapGridAxis(v, gridStepY) : snapStep(v, adaptiveWorldStep(zoom, step))
     };
 
+    const beforeNumeric = {};
+    if (p && typeof p === "object") {
+      Object.keys(p).forEach(k => {
+        if (typeof p[k] === "number" && Number.isFinite(p[k])) {
+          beforeNumeric[k] = p[k];
+        }
+      });
+    }
+
     const res = topic.applyTransformGizmo(dragState.handleId, info, p, view);
+
+    if (p && typeof p === "object" && window.LabCore && window.LabCore.utils && typeof window.LabCore.utils.clearParamFraction === "function") {
+      Object.keys(p).forEach(k => {
+        if (typeof p[k] === "number" && Number.isFinite(p[k])) {
+          if (!(k in beforeNumeric) || Math.abs(p[k] - beforeNumeric[k]) > 1e-12) {
+            window.LabCore.utils.clearParamFraction(p, k);
+          }
+        }
+      });
+    }
+
     return res || { paramsChanged: true };
   }
 
@@ -415,18 +435,26 @@
     ctx.restore();
   }
 
-  function renderGizmoBadge(ctx, width, height, px, py, text, color, isLight) {
-    if (!text) return;
+  function renderGizmoBadge(ctx, width, height, px, py, textOrTokens, color, isLight) {
+    if (!textOrTokens) return;
     const canvasEngine = window.LabCore && window.LabCore.canvas;
     const baseFont = "600 11px monospace";
+    const fracFont = "600 10.5px monospace";
+    const isStacked = Boolean(
+      canvasEngine &&
+      typeof canvasEngine.hasStackedFractionToken === "function" &&
+      canvasEngine.hasStackedFractionToken(textOrTokens)
+    );
     ctx.save();
     ctx.font = baseFont;
-    const textW = canvasEngine && typeof canvasEngine.measureRichBadgeText === "function"
-      ? canvasEngine.measureRichBadgeText(ctx, text, baseFont)
-      : ctx.measureText(text).width;
+    const textW = canvasEngine && typeof canvasEngine.measureTokenBadge === "function"
+      ? canvasEngine.measureTokenBadge(ctx, textOrTokens, baseFont, fracFont)
+      : (canvasEngine && typeof canvasEngine.measureRichBadgeText === "function"
+          ? canvasEngine.measureRichBadgeText(ctx, textOrTokens, baseFont)
+          : ctx.measureText(String(textOrTokens)).width);
     const padX = 7;
-    const boxW = textW + padX * 2;
-    const boxH = 20;
+    const boxW = Math.ceil(textW + padX * 2);
+    const boxH = isStacked ? 31 : 20;
 
     let lx = px + 12;
     let ly = py - boxH - 8;
@@ -454,12 +482,17 @@
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    ctx.fillStyle = isLight ? "#0f172a" : "#f8fafc";
-    ctx.textBaseline = "middle";
-    if (canvasEngine && typeof canvasEngine.fillRichBadgeText === "function") {
-      canvasEngine.fillRichBadgeText(ctx, text, lx + padX, ly + boxH / 2 + 0.5, baseFont);
+    const textColor = isLight ? "#0f172a" : "#f8fafc";
+    if (canvasEngine && typeof canvasEngine.fillTokenBadge === "function") {
+      canvasEngine.fillTokenBadge(ctx, textOrTokens, lx + padX, ly + boxH / 2, textColor, baseFont, fracFont);
+    } else if (canvasEngine && typeof canvasEngine.fillRichBadgeText === "function") {
+      ctx.fillStyle = textColor;
+      ctx.textBaseline = "middle";
+      canvasEngine.fillRichBadgeText(ctx, String(textOrTokens), lx + padX, ly + boxH / 2 + 0.5, baseFont);
     } else {
-      ctx.fillText(text, lx + padX, ly + boxH / 2 + 0.5);
+      ctx.fillStyle = textColor;
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(textOrTokens), lx + padX, ly + boxH / 2 + 0.5);
     }
     ctx.restore();
   }

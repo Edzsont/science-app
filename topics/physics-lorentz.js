@@ -12,6 +12,13 @@
     };
   }
 
+  function buildXYMarkerTokens(templateStr, xTok, yTok) {
+    return String(templateStr || "")
+      .split(/(__LAB_X__|__LAB_Y__)/g)
+      .filter(Boolean)
+      .map(part => (part === "__LAB_X__" ? xTok : part === "__LAB_Y__" ? yTok : part));
+  }
+
   function stepDynamics(state, params, dt) {
     const subSteps = Math.max(8, Math.ceil(Math.abs(dt) * 480));
     const h = dt / subSteps;
@@ -179,7 +186,10 @@
       const vy = state && Number.isFinite(state.vy) ? state.vy : 0;
       const speed = Math.hypot(vx, vy);
       const qb = Math.abs(sp.q * sp.B);
-      let html = `${window.t("physics.chargeVal", { q: sp.q })}<br>` +
+      const qLive = window.formatLabLiveVal && window.getLabParamFraction && window.getLabParamFraction(p, "q")
+        ? window.formatLabLiveVal(p, "q", 2)
+        : sp.q;
+      let html = `${window.t("physics.chargeVal", { q: qLive })}<br>` +
                  `${window.t("physics.particleSpeed", { v: speed.toFixed(2) })}`;
       if (qb > 0.05) {
         const rc = (MASS * sp.v0) / qb;
@@ -189,13 +199,19 @@
     },
     getTransformGizmo(p) {
       const fix = (n, d) => (window.formatLabFixed ? window.formatLabFixed(n, d === undefined ? 1 : d) : Number(n).toFixed(d === undefined ? 1 : d));
+      const cv = (key, d, fallback) => (window.formatLabCanvasVal
+        ? window.formatLabCanvasVal(p, key, d === undefined ? 1 : d)
+        : fix(fallback, d));
       const sp = normalizeParams(p);
+      const x0Tok = cv("x0", 1, sp.x0);
+      const y0Tok = cv("y0", 1, sp.y0);
+      const v0Tok = cv("v0", 1, sp.v0);
       return {
         anchor: { x: sp.x0, y: sp.y0 },
         controls: [
-          { id: "anchor", kind: "anchor", readout: `(${fix(sp.x0)}; ${fix(sp.y0)}) m` },
-          { id: "shiftX", kind: "shiftX", readout: `x₀ = ${fix(sp.x0)} m` },
-          { id: "shiftY", kind: "shiftY", readout: `y₀ = ${fix(sp.y0)} m` },
+          { id: "anchor", kind: "anchor", readout: ["(", x0Tok, "; ", y0Tok, ") m"] },
+          { id: "shiftX", kind: "shiftX", readout: ["x₀ = ", x0Tok, " m"] },
+          { id: "shiftY", kind: "shiftY", readout: ["y₀ = ", y0Tok, " m"] },
           {
             id: "stretchRay",
             kind: "stretchRay",
@@ -203,7 +219,7 @@
             originY: sp.y0,
             angleRad: 0,
             distPx: 92,
-            readout: `v₀ = ${fix(sp.v0, 1)} m/s`
+            readout: ["v₀ = ", v0Tok, " m/s"]
           }
         ]
       };
@@ -330,15 +346,18 @@
       }
 
       // Key Markers: Initial Position, Cyclotron Radius/Center or Max Displacement
+      const x0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "x0", 1) : window.formatLabFixed(sp.x0, 1);
+      const y0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "y0", 1) : window.formatLabFixed(sp.y0, 1);
+      const startTpl = window.t("physics.startMarker", {
+        x: "__LAB_X__",
+        y: "__LAB_Y__"
+      });
       canvasEngine.renderKeyMarker(ctx, width, height, {
         x: sp.x0,
         y: sp.y0,
         color: themeColors.accentPoint,
         view,
-        label: window.t("physics.startMarker", {
-          x: window.formatLabFixed(sp.x0, 1),
-          y: window.formatLabFixed(sp.y0, 1)
-        }),
+        label: buildXYMarkerTokens(startTpl, x0Tok, y0Tok),
         align: "right",
         valign: committedHorizon.center && committedHorizon.center.y < sp.y0 ? "above" : "below"
       });
@@ -415,9 +434,12 @@
       ctx.restore();
 
       // Live Coordinate Badge on Moving Particle
+      const atStart = state && Math.abs(state.t) < 1e-9;
       canvasEngine.renderMovingObjectLabel(ctx, width, height, {
         x: curX,
         y: curY,
+        xFraction: atStart && window.getLabParamFraction ? window.getLabParamFraction(p, "x0") : null,
+        yFraction: atStart && window.getLabParamFraction ? window.getLabParamFraction(p, "y0") : null,
         color: plotColor,
         view,
         unit: "m"

@@ -340,7 +340,166 @@
     ctx.font = bFont;
   }
 
+  function normalizeBadgeTokens(input) {
+    if (Array.isArray(input)) {
+      const out = [];
+      for (let i = 0; i < input.length; i++) {
+        const tok = input[i];
+        if (tok === null || tok === undefined || tok === "") continue;
+        if (typeof tok === "object") {
+          if (tok.isFraction) {
+            out.push(tok);
+          } else if (tok.inline !== undefined) {
+            out.push(String(tok.inline));
+          }
+        } else {
+          out.push(String(tok));
+        }
+      }
+      return out;
+    }
+    if (input && typeof input === "object") {
+      return input.isFraction ? [input] : [String(input.inline || "")];
+    }
+    return [String(input === undefined || input === null ? "" : input)];
+  }
+
+  function hasStackedFractionToken(input) {
+    const tokens = normalizeBadgeTokens(input);
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokens[i] && typeof tokens[i] === "object" && tokens[i].isFraction) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function measureTokenBadge(ctx, input, baseFont, fracFont) {
+    const tokens = normalizeBadgeTokens(input);
+    const bFont = baseFont || DEFAULT_BADGE_BASE_FONT;
+    const fFont = fracFont || "600 10.5px monospace";
+    let totalW = 0;
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok && typeof tok === "object" && tok.isFraction) {
+        ctx.font = bFont;
+        const signW = tok.sign ? ctx.measureText(tok.sign).width + 2 : 0;
+        ctx.font = fFont;
+        const numW = ctx.measureText(tok.numText).width;
+        const denW = ctx.measureText(tok.denText).width;
+        const fracColW = Math.ceil(Math.max(numW, denW)) + 4;
+        totalW += signW + fracColW;
+      } else {
+        totalW += measureRichBadgeText(ctx, String(tok), bFont);
+      }
+    }
+    ctx.font = bFont;
+    return totalW;
+  }
+
+  function fillTokenBadge(ctx, input, startX, midY, textColor, baseFont, fracFont) {
+    const tokens = normalizeBadgeTokens(input);
+    const bFont = baseFont || DEFAULT_BADGE_BASE_FONT;
+    const fFont = fracFont || "600 10.5px monospace";
+    let curX = startX;
+
+    ctx.save();
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok && typeof tok === "object" && tok.isFraction) {
+        ctx.fillStyle = textColor;
+        ctx.font = bFont;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        if (tok.sign) {
+          ctx.fillText(tok.sign, curX, midY + 0.5);
+          curX += ctx.measureText(tok.sign).width + 2;
+        }
+        ctx.font = fFont;
+        const numW = ctx.measureText(tok.numText).width;
+        const denW = ctx.measureText(tok.denText).width;
+        const fracColW = Math.ceil(Math.max(numW, denW)) + 4;
+        const centerX = curX + fracColW / 2;
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(tok.numText, centerX, midY - 6.5);
+        ctx.fillText(tok.denText, centerX, midY + 7);
+
+        const barY = Math.floor(midY) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(curX + 1, barY);
+        ctx.lineTo(curX + fracColW - 1, barY);
+        ctx.strokeStyle = textColor;
+        ctx.globalAlpha = 0.88;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        curX += fracColW;
+      } else {
+        const str = String(tok);
+        ctx.fillStyle = textColor;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        fillRichBadgeText(ctx, str, curX, midY + 0.5, bFont);
+        curX += measureRichBadgeText(ctx, str, bFont);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawTokenBadge(ctx, width, height, px, py, input, color, opts) {
+    const tokens = normalizeBadgeTokens(input);
+    if (tokens.length === 0) return;
+    const isLight =
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.theme === "light";
+    const isStacked = hasStackedFractionToken(tokens);
+    const baseFont = (opts && opts.baseFont) || DEFAULT_BADGE_BASE_FONT;
+    const fracFont = (opts && opts.fracFont) || "600 10.5px monospace";
+    const padX = opts && opts.padX !== undefined ? opts.padX : (isStacked ? 7 : 6);
+    const boxH = isStacked ? ((opts && opts.stackedHeight) || 31) : ((opts && opts.height) || 19);
+
+    ctx.save();
+    const textW = measureTokenBadge(ctx, tokens, baseFont, fracFont);
+    const boxW = Math.ceil(textW + padX * 2);
+
+    const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
+      align: (opts && opts.align) || "center",
+      valign: (opts && opts.valign) || "above",
+      anchorRadius: (opts && opts.anchorRadius) || 5,
+      skipRegisterLabel: Boolean(opts && opts.skipRegisterLabel)
+    });
+
+    if (opts && opts.drawLeader && placed.leaderGap > ((opts && opts.anchorRadius) || 5) + 14) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.36;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(placed.nearestX, placed.nearestY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawRoundedRectPath(ctx, placed.lx, placed.ly, boxW, boxH, (opts && opts.radius) || 5);
+    ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.94)" : "rgba(15, 23, 42, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = opts && opts.borderAlpha !== undefined ? opts.borderAlpha : 0.78;
+    ctx.lineWidth = opts && opts.lineWidth !== undefined ? opts.lineWidth : 1.25;
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.98;
+    const textColor = isLight ? "#0f172a" : "#e2e8f0";
+    fillTokenBadge(ctx, tokens, placed.lx + padX, placed.ly + boxH / 2, textColor, baseFont, fracFont);
+    ctx.restore();
+  }
+
   let activeHitTargets = {};
+  let activeTrackerFractionsMap = [];
   let placedLabelBoxes = [];
   let placedAnchorCircles = [];
   let hudAvoidRects = [];
@@ -363,6 +522,10 @@
 
   function setPointHitTargetsMap(mapObj) {
     activeHitTargets = mapObj || {};
+  }
+
+  function setTrackerFractionsMap(arr) {
+    activeTrackerFractionsMap = Array.isArray(arr) ? arr : [];
   }
 
   function clearPlacedLabels() {
@@ -579,12 +742,17 @@
       ctx.stroke();
     }
 
-    const labelText = `(${formatPointNumber(opts.x, zoom)}; ${formatPointNumber(opts.y, zoom)})`;
-    ctx.font = "600 12px monospace";
-    const textWidth = ctx.measureText(labelText).width;
+    const tabFrac = (opts.tabIndex !== undefined && opts.tabIndex !== null && activeTrackerFractionsMap[opts.tabIndex]) || null;
+    const xTok = opts.xFraction || (tabFrac && tabFrac.x) || formatPointNumber(opts.x, zoom);
+    const yTok = opts.yFraction || (tabFrac && tabFrac.y) || formatPointNumber(opts.y, zoom);
+    const tokens = ["(", xTok, "; ", yTok, ")"];
+    const isStacked = hasStackedFractionToken(tokens);
+    const baseFont = "600 12px monospace";
+    const fracFont = "600 10.5px monospace";
+    const textWidth = measureTokenBadge(ctx, tokens, baseFont, fracFont);
     const padX = 8;
-    const boxW = textWidth + padX * 2;
-    const boxH = 22;
+    const boxW = Math.ceil(textWidth + padX * 2);
+    const boxH = isStacked ? 32 : 22;
 
     const hideLabelPill = Boolean(opts.hideLabel) || !annotationVisibility.showLabels;
     const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
@@ -620,9 +788,8 @@
       ctx.lineWidth = isActive || emphasized || labelEmphasized ? 1.8 : 1.1;
       ctx.stroke();
 
-      ctx.fillStyle = isLight ? "#0f172a" : "#f1f5f9";
-      ctx.textBaseline = "middle";
-      ctx.fillText(labelText, lx + padX, ly + boxH / 2 + 0.5);
+      const textColor = isLight ? "#0f172a" : "#f1f5f9";
+      fillTokenBadge(ctx, tokens, lx + padX, ly + boxH / 2, textColor, baseFont, fracFont);
     }
 
     ctx.restore();
@@ -1105,11 +1272,14 @@
     ctx.fill();
 
     if (opts.label) {
-      ctx.font = "600 11px monospace";
-      const textWidth = ctx.measureText(opts.label).width;
-      const padX = 6;
-      const boxW = textWidth + padX * 2;
-      const boxH = 19;
+      const tokens = normalizeBadgeTokens(opts.label);
+      const isStacked = hasStackedFractionToken(tokens);
+      const baseFont = DEFAULT_BADGE_BASE_FONT;
+      const fracFont = "600 10.5px monospace";
+      const textWidth = measureTokenBadge(ctx, tokens, baseFont, fracFont);
+      const padX = isStacked ? 7 : 6;
+      const boxW = Math.ceil(textWidth + padX * 2);
+      const boxH = isStacked ? 31 : 19;
 
       const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
         align: opts.align || "right",
@@ -1141,9 +1311,8 @@
       ctx.stroke();
 
       ctx.globalAlpha = 0.96;
-      ctx.fillStyle = isLight ? "#0f172a" : "#e2e8f0";
-      ctx.textBaseline = "middle";
-      ctx.fillText(opts.label, lx + padX, ly + boxH / 2 + 0.5);
+      const textColor = isLight ? "#0f172a" : "#e2e8f0";
+      fillTokenBadge(ctx, tokens, lx + padX, ly + boxH / 2, textColor, baseFont, fracFont);
     } else {
       placedAnchorCircles.push({ px, py, r: radius + 4 });
     }
@@ -1166,14 +1335,22 @@
       document.documentElement.dataset.theme === "light";
     const color = opts.color || DEFAULT_PLOT_COLOR;
     const unitSuffix = opts.unit ? ` ${opts.unit}` : "";
-    const labelText = `(${formatPointNumber(opts.x, zoom)}${unitSuffix}; ${formatPointNumber(opts.y, zoom)}${unitSuffix})`;
+    const tabFrac = (opts.tabIndex !== undefined && opts.tabIndex !== null && activeTrackerFractionsMap[opts.tabIndex]) || null;
+    const xTok = opts.xFraction || (tabFrac && tabFrac.x) || formatPointNumber(opts.x, zoom);
+    const yTok = opts.yFraction || (tabFrac && tabFrac.y) || formatPointNumber(opts.y, zoom);
+    const tokens = unitSuffix
+      ? ["(", xTok, unitSuffix, "; ", yTok, unitSuffix, ")"]
+      : ["(", xTok, "; ", yTok, ")"];
+    const isStacked = hasStackedFractionToken(tokens);
+    const baseFont = "600 12px monospace";
+    const fracFont = "600 10.5px monospace";
 
     ctx.save();
-    ctx.font = "600 12px monospace";
-    const textWidth = ctx.measureText(labelText).width;
+    ctx.font = baseFont;
+    const textWidth = measureTokenBadge(ctx, tokens, baseFont, fracFont);
     const padX = 8;
-    const boxW = textWidth + padX * 2;
-    const boxH = 22;
+    const boxW = Math.ceil(textWidth + padX * 2);
+    const boxH = isStacked ? 32 : 22;
 
     const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
       align: "right",
@@ -1216,9 +1393,8 @@
       ctx.lineWidth = opts.isLabelHovered ? 2.1 : 1.6;
       ctx.stroke();
 
-      ctx.fillStyle = isLight ? "#0f172a" : "#f1f5f9";
-      ctx.textBaseline = "middle";
-      ctx.fillText(labelText, lx + padX, ly + boxH / 2 + 0.5);
+      const textColor = isLight ? "#0f172a" : "#f1f5f9";
+      fillTokenBadge(ctx, tokens, lx + padX, ly + boxH / 2, textColor, baseFont, fracFont);
     }
     ctx.restore();
   }
@@ -1247,6 +1423,7 @@
     findClosestCurvePoint,
     projectDragToCurve,
     setPointHitTargetsMap,
+    setTrackerFractionsMap,
     getPointHitTargetsMap: () => activeHitTargets,
     clearPlacedLabels,
     registerAnchorCircle,
@@ -1258,6 +1435,10 @@
     getWavePixelStep,
     measureRichBadgeText,
     fillRichBadgeText,
+    hasStackedFractionToken,
+    measureTokenBadge,
+    fillTokenBadge,
+    drawTokenBadge,
     getNicePiGridStep,
     formatPiTick,
     getGridSteps

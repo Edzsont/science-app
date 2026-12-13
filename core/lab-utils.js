@@ -28,7 +28,11 @@
   }
 
   function normalizeMathExpression(raw) {
-    let s = String(raw || "").trim().replace(/,/g, ".").replace(/π/g, "pi");
+    let s = String(raw || "")
+      .trim()
+      .replace(/[\u2212\u2013]/g, "-")
+      .replace(/,/g, ".")
+      .replace(/π/g, "pi");
     if (!s) return "";
     s = s.replace(/\bpi\b/gi, "pi");
     // Insert implicit '*' between number/decimal/closing-paren and 'pi'/'(', or after 'pi' before digit/'('/'pi'
@@ -38,10 +42,271 @@
     return s;
   }
 
+  function gcdBigInt(a, b) {
+    let x = a < 0n ? -a : a;
+    let y = b < 0n ? -b : b;
+    while (y !== 0n) {
+      const r = x % y;
+      x = y;
+      y = r;
+    }
+    return x === 0n ? 1n : x;
+  }
+
+  function decimalStrToBigRational(numStr) {
+    const m = /^(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$|^\.(\d+)(?:[eE]([+-]?\d+))?$/.exec(numStr);
+    if (!m) return null;
+    const intPart = m[1] !== undefined ? m[1] : "";
+    const fracPart = m[2] !== undefined ? m[2] : (m[4] !== undefined ? m[4] : "");
+    const expStr = m[3] !== undefined ? m[3] : m[5];
+    const exp = expStr !== undefined ? parseInt(expStr, 10) : 0;
+    if (!Number.isFinite(exp) || Math.abs(exp) > 15) return null;
+
+    const digits = (intPart + fracPart).replace(/^0+/, "") || "0";
+    if (digits === "0") return { num: 0n, den: 1n, piPow: 0 };
+
+    const shift = exp - fracPart.length;
+    let num = BigInt(digits);
+    let den = 1n;
+    if (shift >= 0) {
+      num *= 10n ** BigInt(shift);
+    } else {
+      den *= 10n ** BigInt(-shift);
+    }
+    const g = gcdBigInt(num, den);
+    return { num: num / g, den: den / g, piPow: 0 };
+  }
+
+  function reduceSymVal(num, den, piPow) {
+    if (den === 0n) return null;
+    let n = num;
+    let d = den;
+    if (d < 0n) {
+      n = -n;
+      d = -d;
+    }
+    if (n === 0n) return { num: 0n, den: 1n, piPow: 0 };
+    const g = gcdBigInt(n, d);
+    const rn = n / g;
+    const rd = d / g;
+    if (rd > 1000000n) return null;
+    return { num: rn, den: rd, piPow };
+  }
+
+  function tokenizeSymbolic(expr) {
+    const tokens = [];
+    let i = 0;
+    while (i < expr.length) {
+      const ch = expr[i];
+      if (/\s/.test(ch)) {
+        i++;
+        continue;
+      }
+      if (/\d|\./.test(ch)) {
+        const sub = expr.slice(i);
+        const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(sub);
+        if (!m) return null;
+        tokens.push({ type: "num", raw: m[0] });
+        i += m[0].length;
+        continue;
+      }
+      if (/[a-zA-Z_]/.test(ch)) {
+        const sub = expr.slice(i);
+        const m = /^[a-zA-Z_]+/.exec(sub);
+        if (!m) return null;
+        if (m[0].toLowerCase() !== "pi") return null;
+        tokens.push({ type: "pi" });
+        i += m[0].length;
+        continue;
+      }
+      if ("+-*/^()".includes(ch)) {
+        tokens.push({ type: ch });
+        i++;
+        continue;
+      }
+      return null;
+    }
+    return tokens;
+  }
+
+  function evaluateSymbolicAST(expr) {
+    const tokens = tokenizeSymbolic(expr);
+    if (!tokens || tokens.length === 0) return null;
+    let pos = 0;
+
+    function peek() {
+      return tokens[pos] || null;
+    }
+
+    function consume() {
+      return tokens[pos++] || null;
+    }
+
+    function parseExpr() {
+      let left = parseTerm();
+      if (!left) return null;
+      while (peek() && (peek().type === "+" || peek().type === "-")) {
+        const op = consume().type;
+        const right = parseTerm();
+        if (!right) return null;
+        if (left.num !== 0n && right.num !== 0n && left.piPow !== right.piPow) {
+          return null;
+        }
+        const piPow = left.num === 0n ? right.piPow : left.piPow;
+        const rNum = op === "-" ? -right.num : right.num;
+        left = reduceSymVal(left.num * right.den + rNum * left.den, left.den * right.den, piPow);
+        if (!left) return null;
+      }
+      return left;
+    }
+
+    function parseTerm() {
+      let left = parseUnary();
+      if (!left) return null;
+      while (peek()) {
+        const nextType = peek().type;
+        if (nextType === "*" || nextType === "/") {
+          const op = consume().type;
+          const right = parseUnary();
+          if (!right) return null;
+          if (op === "*") {
+            const nextPi = (left.num === 0n || right.num === 0n) ? 0 : left.piPow + right.piPow;
+            if (nextPi > 1) return null;
+            left = reduceSymVal(left.num * right.num, left.den * right.den, nextPi);
+          } else {
+            if (right.num === 0n) return null;
+            const nextPi = left.num === 0n ? 0 : left.piPow - right.piPow;
+            if (nextPi < 0 || nextPi > 1) return null;
+            left = reduceSymVal(left.num * right.den, left.den * right.num, nextPi);
+          }
+          if (!left) return null;
+        } else if (nextType === "(" || nextType === "pi" || nextType === "num") {
+          const right = parseUnary();
+          if (!right) return null;
+          const nextPi = (left.num === 0n || right.num === 0n) ? 0 : left.piPow + right.piPow;
+          if (nextPi > 1) return null;
+          left = reduceSymVal(left.num * right.num, left.den * right.den, nextPi);
+          if (!left) return null;
+        } else {
+          break;
+        }
+      }
+      return left;
+    }
+
+    function parseUnary() {
+      if (peek() && (peek().type === "+" || peek().type === "-")) {
+        const op = consume().type;
+        const inner = parseUnary();
+        if (!inner) return null;
+        return op === "-"
+          ? reduceSymVal(-inner.num, inner.den, inner.piPow)
+          : inner;
+      }
+      return parsePower();
+    }
+
+    function parsePower() {
+      const base = parsePrimary();
+      if (!base) return null;
+      if (peek() && peek().type === "^") {
+        consume();
+        const exp = parseUnary();
+        if (!exp || exp.piPow !== 0 || exp.den !== 1n) return null;
+        const eVal = Number(exp.num);
+        if (!Number.isInteger(eVal) || Math.abs(eVal) > 20) return null;
+        if (eVal === 0) return { num: 1n, den: 1n, piPow: 0 };
+        if (base.piPow !== 0) return null;
+        if (eVal > 0) {
+          return reduceSymVal(base.num ** BigInt(eVal), base.den ** BigInt(eVal), 0);
+        }
+        if (base.num === 0n) return null;
+        return reduceSymVal(base.den ** BigInt(-eVal), base.num ** BigInt(-eVal), 0);
+      }
+      return base;
+    }
+
+    function parsePrimary() {
+      const tok = peek();
+      if (!tok) return null;
+      if (tok.type === "num") {
+        consume();
+        return decimalStrToBigRational(tok.raw);
+      }
+      if (tok.type === "pi") {
+        consume();
+        return { num: 1n, den: 1n, piPow: 1 };
+      }
+      if (tok.type === "(") {
+        consume();
+        const inner = parseExpr();
+        if (!inner || !peek() || peek().type !== ")") return null;
+        consume();
+        return inner;
+      }
+      return null;
+    }
+
+    const res = parseExpr();
+    if (!res || pos !== tokens.length) return null;
+    if (res.den > 1000n) return null;
+    return res;
+  }
+
+  function buildFractionDescriptor(numInput, denInput, kind) {
+    const num = typeof numInput === "bigint" ? numInput : BigInt(Math.round(numInput));
+    const den = typeof denInput === "bigint" ? denInput : BigInt(Math.round(denInput));
+    if (den === 0n) return null;
+    const reduced = reduceSymVal(num, den, kind === "pi" ? 1 : 0);
+    if (!reduced) return null;
+    if (reduced.num === 0n) return null;
+
+    const sign = reduced.num < 0n ? "-" : "";
+    const absN = reduced.num < 0n ? -reduced.num : reduced.num;
+    const isPi = kind === "pi";
+    const isFraction = reduced.den > 1n;
+
+    if (!isPi && !isFraction) {
+      return null;
+    }
+
+    const numText = isPi ? (absN === 1n ? "π" : `${absN}π`) : String(absN);
+    const denText = isFraction ? String(reduced.den) : "";
+    const latexNum = isPi ? (absN === 1n ? "\\pi" : `${absN}\\pi`) : String(absN);
+    const absLatex = isFraction ? `\\frac{${latexNum}}{${denText}}` : latexNum;
+    const latex = `${sign}${absLatex}`;
+    const inline = isFraction ? `${sign}${numText}/${denText}` : `${sign}${numText}`;
+    const value = isPi
+      ? (Number(reduced.num) * Math.PI) / Number(reduced.den)
+      : Number(reduced.num) / Number(reduced.den);
+
+    return {
+      kind: isPi ? "pi" : "rat",
+      isFraction,
+      sign,
+      num: Number(absN),
+      den: Number(reduced.den),
+      numText,
+      denText,
+      inline,
+      latex,
+      absLatex,
+      value
+    };
+  }
+
   function parseNumericInput(raw) {
     const normalized = normalizeMathExpression(raw);
     if (!normalized) return NaN;
     let parsed = Number(normalized);
+    if (Number.isNaN(parsed)) {
+      const sym = evaluateSymbolicAST(normalized);
+      if (sym) {
+        parsed = sym.piPow === 1
+          ? (Number(sym.num) * Math.PI) / Number(sym.den)
+          : Number(sym.num) / Number(sym.den);
+      }
+    }
     if (Number.isNaN(parsed) && window.math) {
       try {
         const evaluated = window.math.evaluate(normalized);
@@ -51,6 +316,152 @@
       } catch (_) {}
     }
     return Number.isFinite(parsed) ? parsed : NaN;
+  }
+
+  function parseSymbolicInput(raw) {
+    const normalized = normalizeMathExpression(raw);
+    if (!normalized) {
+      return { value: NaN, descriptor: null, simplifiedText: null };
+    }
+
+    const hasDivisionOrPi = normalized.includes("/") || /\bpi\b/i.test(normalized);
+    const sym = hasDivisionOrPi ? evaluateSymbolicAST(normalized) : null;
+
+    if (sym) {
+      const val = sym.piPow === 1
+        ? (Number(sym.num) * Math.PI) / Number(sym.den)
+        : Number(sym.num) / Number(sym.den);
+      if (!Number.isFinite(val)) {
+        return { value: NaN, descriptor: null, simplifiedText: null };
+      }
+      if (sym.num === 0n) {
+        return { value: 0, descriptor: null, simplifiedText: "0" };
+      }
+      const desc = buildFractionDescriptor(sym.num, sym.den, sym.piPow === 1 ? "pi" : "rat");
+      const simplifiedText = desc ? desc.inline : String(Number(sym.num));
+      return {
+        value: val,
+        descriptor: desc,
+        simplifiedText
+      };
+    }
+
+    const numericVal = parseNumericInput(normalized);
+    return {
+      value: numericVal,
+      descriptor: null,
+      simplifiedText: null
+    };
+  }
+
+  function cloneDescriptor(desc) {
+    if (!desc || typeof desc !== "object") return null;
+    return { ...desc };
+  }
+
+  function getParamFraction(p, key) {
+    if (!p || !p._paramFractions || !key) return null;
+    const desc = p._paramFractions[key];
+    return desc && typeof desc === "object" ? desc : null;
+  }
+
+  function setParamFraction(p, key, desc) {
+    if (!p || !key) return;
+    if (!p._paramFractions || typeof p._paramFractions !== "object") {
+      p._paramFractions = {};
+    }
+    if (desc) {
+      p._paramFractions[key] = cloneDescriptor(desc);
+    } else {
+      delete p._paramFractions[key];
+    }
+  }
+
+  function clearParamFraction(p, key) {
+    if (p && p._paramFractions && key) {
+      delete p._paramFractions[key];
+    }
+  }
+
+  function clearAllParamFractions(p) {
+    if (p && p._paramFractions) {
+      p._paramFractions = {};
+    }
+  }
+
+  function escapeHtmlText(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatFractionHTML(desc) {
+    if (!desc) return "";
+    if (!desc.isFraction) {
+      return escapeHtmlText(desc.inline);
+    }
+    const signHtml = desc.sign ? `<span class="math-frac-sign">${escapeHtmlText(desc.sign)}</span>` : "";
+    return `<span class="math-frac">${signHtml}<span class="math-frac-body"><span class="math-frac-num">${escapeHtmlText(desc.numText)}</span><span class="math-frac-bar" aria-hidden="true"></span><span class="math-frac-den">${escapeHtmlText(desc.denText)}</span></span></span>`;
+  }
+
+  function negateFractionDescriptor(desc) {
+    if (!desc) return null;
+    const nextSign = desc.sign === "-" ? "" : "-";
+    const coreInline = desc.isFraction ? `${desc.numText}/${desc.denText}` : desc.numText;
+    return {
+      ...desc,
+      sign: nextSign,
+      inline: `${nextSign}${coreInline}`,
+      latex: `${nextSign}${desc.absLatex}`,
+      value: -desc.value
+    };
+  }
+
+  function formatLiveVal(p, key, digits, opts) {
+    const negate = Boolean(opts && opts.negate);
+    const rawDesc = getParamFraction(p, key);
+    const desc = rawDesc ? (negate ? negateFractionDescriptor(rawDesc) : rawDesc) : null;
+    if (desc) {
+      return formatFractionHTML(desc);
+    }
+    const rawVal = p && p[key] !== undefined ? Number(p[key]) : 0;
+    return formatFixed(negate ? -rawVal : rawVal, digits === undefined ? 2 : digits);
+  }
+
+  function formatLatexVal(p, key, opts) {
+    const raw = p && p[key] !== undefined ? Number(p[key]) : 0;
+    const val = fmt(raw);
+    const desc = getParamFraction(p, key);
+    const useAbs = Boolean(opts && opts.abs);
+    const coeffVar = opts && opts.coeffFor;
+
+    if (coeffVar) {
+      if (val === 0) return "0";
+      if (val === 1) return coeffVar;
+      if (val === -1) return `-${coeffVar}`;
+      if (desc) {
+        const term = useAbs ? desc.absLatex : desc.latex;
+        return `${term}${coeffVar}`;
+      }
+      const numVal = useAbs ? fmt(Math.abs(val)) : val;
+      return `${numVal}${coeffVar}`;
+    }
+
+    if (desc) {
+      return useAbs ? desc.absLatex : desc.latex;
+    }
+    return String(useAbs ? fmt(Math.abs(val)) : val);
+  }
+
+  function formatCanvasVal(p, key, digits, opts) {
+    const negate = Boolean(opts && opts.negate);
+    const rawDesc = getParamFraction(p, key);
+    const desc = rawDesc ? (negate ? negateFractionDescriptor(rawDesc) : rawDesc) : null;
+    if (desc) return desc;
+    const rawVal = p && p[key] !== undefined ? Number(p[key]) : 0;
+    return formatFixed(negate ? -rawVal : rawVal, digits === undefined ? 2 : digits);
   }
 
   function getThemeColors() {
@@ -169,6 +580,10 @@
   window.getLabThemeColors = getThemeColors;
   window.formatLabFixed = formatFixed;
   window.formatLabNum = fmt;
+  window.formatLabLatexVal = formatLatexVal;
+  window.formatLabLiveVal = formatLiveVal;
+  window.formatLabCanvasVal = formatCanvasVal;
+  window.getLabParamFraction = getParamFraction;
 
   window.LabCore.utils = {
     t,
@@ -176,6 +591,16 @@
     fmt,
     formatFixed,
     parseNumericInput,
+    parseSymbolicInput,
+    buildFractionDescriptor,
+    getParamFraction,
+    setParamFraction,
+    clearParamFraction,
+    clearAllParamFractions,
+    formatFractionHTML,
+    formatLiveVal,
+    formatLatexVal,
+    formatCanvasVal,
     getThemeColors,
     renderMathTo,
     upgradePhiTextNodes,

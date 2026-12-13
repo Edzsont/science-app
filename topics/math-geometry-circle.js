@@ -48,12 +48,15 @@
     return Number(snapped.toFixed(4));
   }
 
-  function formatSquareShiftTerm(varName, shift) {
+  function formatSquareShiftTerm(varName, shift, p, key) {
     const s = fmtClean(shift);
     if (s === 0) return `${varName}^2`;
+    const absLatex = window.formatLabLatexVal
+      ? window.formatLabLatexVal(p, key, { abs: true })
+      : String(fmtClean(Math.abs(s)));
     return s > 0
-      ? `(${varName} - ${s})^2`
-      : `(${varName} + ${fmtClean(Math.abs(s))})^2`;
+      ? `(${varName} - ${absLatex})^2`
+      : `(${varName} + ${absLatex})^2`;
   }
 
   function formatInterceptPair(axisVal, r, isXAxis) {
@@ -67,51 +70,16 @@
     return { dist, otherCenter };
   }
 
-  function drawCircleMarkerLabel(ctx, width, height, px, py, text, color, opts) {
+  function drawCircleMarkerLabel(ctx, width, height, px, py, tokens, color, opts) {
     const canvasEngine = window.LabCore && window.LabCore.canvas;
-    if (!canvasEngine || typeof canvasEngine.placeNonOverlappingLabelBox !== "function") return;
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
-
-    ctx.save();
-    ctx.font = "600 11px monospace";
-    const textW = ctx.measureText(text).width;
-    const padX = 6;
-    const boxW = textW + padX * 2;
-    const boxH = 19;
-
-    const placed = canvasEngine.placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
-      align: (opts && opts.align) || "right",
-      valign: (opts && opts.valign) || "below",
-      anchorRadius: (opts && opts.anchorRadius) || 7
-    });
-
-    const r = 5;
-    ctx.beginPath();
-    ctx.moveTo(placed.lx + r, placed.ly);
-    ctx.lineTo(placed.lx + boxW - r, placed.ly);
-    ctx.quadraticCurveTo(placed.lx + boxW, placed.ly, placed.lx + boxW, placed.ly + r);
-    ctx.lineTo(placed.lx + boxW, placed.ly + boxH - r);
-    ctx.quadraticCurveTo(placed.lx + boxW, placed.ly + boxH, placed.lx + boxW - r, placed.ly + boxH);
-    ctx.lineTo(placed.lx + r, placed.ly + boxH);
-    ctx.quadraticCurveTo(placed.lx, placed.ly + boxH, placed.lx, placed.ly + boxH - r);
-    ctx.lineTo(placed.lx, placed.ly + r);
-    ctx.quadraticCurveTo(placed.lx, placed.ly, placed.lx + r, placed.ly);
-    ctx.closePath();
-
-    ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.92)" : "rgba(15, 23, 42, 0.9)";
-    ctx.fill();
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.72;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    ctx.globalAlpha = 0.98;
-    ctx.fillStyle = isLight ? "#0f172a" : "#e2e8f0";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, placed.lx + padX, placed.ly + boxH / 2 + 0.5);
-    ctx.restore();
+    if (!canvasEngine) return;
+    if (typeof canvasEngine.drawTokenBadge === "function") {
+      canvasEngine.drawTokenBadge(ctx, width, height, px, py, tokens, color, {
+        align: (opts && opts.align) || "right",
+        valign: (opts && opts.valign) || "below",
+        anchorRadius: (opts && opts.anchorRadius) || 7
+      });
+    }
   }
 
   window.registerTopic({
@@ -165,9 +133,13 @@
     },
     getFormulaLatex(p) {
       const c = getCircleParams(p);
-      const xTerm = formatSquareShiftTerm("x", c.h);
-      const yTerm = formatSquareShiftTerm("y", c.k);
-      return String.raw`${xTerm} + ${yTerm} = ${fmtClean(c.r)}^2`;
+      const xTerm = formatSquareShiftTerm("x", c.h, p, "h");
+      const yTerm = formatSquareShiftTerm("y", c.k, p, "k");
+      const rDesc = window.getLabParamFraction ? window.getLabParamFraction(p, "r") : null;
+      const rBase = window.formatLabLatexVal ? window.formatLabLatexVal(p, "r") : String(fmtClean(c.r));
+      const needsParens = Boolean(rDesc && (rDesc.isFraction || rDesc.kind === "pi")) || c.r < 0;
+      const rTerm = needsParens ? String.raw`\left(${rBase}\right)^2` : `${rBase}^2`;
+      return String.raw`${xTerm} + ${yTerm} = ${rTerm}`;
     },
     getLiveValuesHTML(p) {
       const c = getCircleParams(p);
@@ -175,6 +147,13 @@
       const diam = c.r * 2;
       const circ = 2 * Math.PI * c.r;
       const area = Math.PI * c.r * c.r;
+      const lv = (key, digits, fallback) => (window.formatLabLiveVal
+        ? window.formatLabLiveVal(p, key, digits)
+        : fixNum(fallback, digits));
+      const hLive = lv("h", 2, c.h);
+      const kLive = lv("k", 2, c.k);
+      const rLive = lv("r", 2, c.r);
+      const degLive = lv("pointAngle", 1, pt.deg);
 
       let xIntLine = window.t("math.circleNoXIntercepts");
       if (Math.abs(c.k) < c.r - 1e-6) {
@@ -184,7 +163,7 @@
           x2: fixNum(c.h + dx)
         });
       } else if (Math.abs(Math.abs(c.k) - c.r) <= 1e-6) {
-        xIntLine = window.t("math.circleXInterceptOne", { x: fixNum(c.h) });
+        xIntLine = window.t("math.circleXInterceptOne", { x: hLive });
       }
 
       let yIntLine = window.t("math.circleNoYIntercepts");
@@ -195,14 +174,14 @@
           y2: fixNum(c.k + dy)
         });
       } else if (Math.abs(Math.abs(c.h) - c.r) <= 1e-6) {
-        yIntLine = window.t("math.circleYInterceptOne", { y: fixNum(c.k) });
+        yIntLine = window.t("math.circleYInterceptOne", { y: kLive });
       }
 
       return [
-        window.t("math.circleCenter", { h: fixNum(c.h), k: fixNum(c.k) }),
-        window.t("math.circleRadiusDiameter", { r: fixNum(c.r), d: fixNum(diam) }),
+        window.t("math.circleCenter", { h: hLive, k: kLive }),
+        window.t("math.circleRadiusDiameter", { r: rLive, d: fixNum(diam) }),
         window.t("math.circleCircumferenceArea", { c: fixNum(circ), area: fixNum(area) }),
-        window.t("math.circlePointOn", { x: fixNum(pt.x), y: fixNum(pt.y), deg: fixNum(pt.deg, 1) }),
+        window.t("math.circlePointOn", { x: fixNum(pt.x), y: fixNum(pt.y), deg: degLive }),
         xIntLine,
         yIntLine
       ].join("<br>");
@@ -238,12 +217,18 @@
       const scale = 32 * zoom;
       const rayAngle = -Math.PI / 4;
       const distPx = Math.max(c.r * scale, 58);
+      const cv = (key, fallback) => (window.formatLabCanvasVal
+        ? window.formatLabCanvasVal(p, key, 2)
+        : fixNum(fallback));
+      const hTok = cv("h", c.h);
+      const kTok = cv("k", c.k);
+      const rTok = cv("r", c.r);
       return {
         anchor: { x: c.h, y: c.k },
         controls: [
-          { id: "anchor", kind: "anchor", readout: `C(${fixNum(c.h)}; ${fixNum(c.k)})` },
-          { id: "shiftX", kind: "shiftX", readout: `h = ${fixNum(c.h)}` },
-          { id: "shiftY", kind: "shiftY", readout: `k = ${fixNum(c.k)}` },
+          { id: "anchor", kind: "anchor", readout: ["C(", hTok, "; ", kTok, ")"] },
+          { id: "shiftX", kind: "shiftX", readout: ["h = ", hTok] },
+          { id: "shiftY", kind: "shiftY", readout: ["k = ", kTok] },
           {
             id: "stretchRay",
             kind: "stretchRay",
@@ -251,7 +236,7 @@
             originY: c.k,
             angleRad: rayAngle,
             distPx,
-            readout: `r = ${fixNum(c.r)}`
+            readout: ["r = ", rTok]
           }
         ]
       };
@@ -460,13 +445,14 @@
         if (radiusPx >= 56) {
           const midPx = (centerPx + pointPx) / 2;
           const midPy = (centerPy + pointPy) / 2;
+          const rTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "r", 2) : fixNum(c.r);
           drawCircleMarkerLabel(
             ctx,
             width,
             height,
             midPx,
             midPy,
-            `r = ${fixNum(c.r)}`,
+            ["r = ", rTok],
             plotColor,
             { align: "center", valign: "above", anchorRadius: 4 }
           );
@@ -495,13 +481,15 @@
       ctx.restore();
 
       if (isActive && vis.showLabels) {
+        const hTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "h", 2) : fixNum(c.h);
+        const kTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "k", 2) : fixNum(c.k);
         drawCircleMarkerLabel(
           ctx,
           width,
           height,
           centerPx,
           centerPy,
-          `C(${fixNum(c.h)}; ${fixNum(c.k)})`,
+          ["C(", hTok, "; ", kTok, ")"],
           plotColor,
           { align: "center", valign: "below", anchorRadius: cRad + 4 }
         );
