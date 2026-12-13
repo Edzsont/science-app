@@ -342,6 +342,8 @@
       snapToGrid,
       gridStepX,
       gridStepY,
+      allTabParams: options && options.allTabParams,
+      activeTabIndex: options && options.activeTabIndex,
       startParams: dragState.startParams,
       snapCoord: (v, step) => snapStep(v, adaptiveWorldStep(zoom, step)),
       snapGridX: (v) => snapGridAxis(v, gridStepX),

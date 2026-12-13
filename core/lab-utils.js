@@ -501,6 +501,7 @@
       axes: readCssVar(styles, "--canvas-axes"),
       ticks: readCssVar(styles, "--canvas-ticks"),
       asymptote: readCssVar(styles, "--canvas-asymptote"),
+      accent: readCssVar(styles, "--accent"),
       accentPoint: readCssVar(styles, "--success"),
       ground: readCssVar(styles, "--canvas-ground"),
       fieldStroke: readCssVar(styles, "--canvas-field-stroke"),

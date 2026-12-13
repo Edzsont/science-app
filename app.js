@@ -1226,7 +1226,19 @@
       activeTab.trackerX = activeTopic.clampTrackerX(activeTab.trackerX, params);
     }
     if (activeTab._trackerFractions) {
-      if (Math.abs(activeTab.trackerX - prevTrackerX) > 1e-12) {
+      if (activeTopic.id === "vector-explorer" && prevParams) {
+        const vxChanged = Math.abs((Number(params.vx) || 0) - (Number(prevParams.vx) || 0)) > 1e-12;
+        const vyChanged = Math.abs((Number(params.vy) || 0) - (Number(prevParams.vy) || 0)) > 1e-12;
+        if (vxChanged || vyChanged) {
+          activeTab._trackerFractions = {
+            x: vxChanged ? null : (activeTab._trackerFractions.x || null),
+            y: vyChanged ? null : (activeTab._trackerFractions.y || null)
+          };
+          if (!activeTab._trackerFractions.x && !activeTab._trackerFractions.y) {
+            activeTab._trackerFractions = null;
+          }
+        }
+      } else if (Math.abs(activeTab.trackerX - prevTrackerX) > 1e-12) {
         activeTab._trackerFractions = null;
       } else {
         activeTab._trackerFractions = { x: activeTab._trackerFractions.x || null, y: null };
@@ -2269,8 +2281,13 @@
     const liveState = activeTopic.animated
       ? ((activeTab && activeTab.simState) || simState)
       : simState;
+    const liveCtx = {
+      ...getActiveContext(),
+      allTabParams: paramTabs.map(t => t.params),
+      activeTabIndex
+    };
     const nextLiveHTML = activeTopic.getLiveValuesHTML
-      ? activeTopic.getLiveValuesHTML(liveParams, liveState)
+      ? activeTopic.getLiveValuesHTML(liveParams, liveState, liveCtx)
       : "";
     if (nextLiveHTML !== lastLiveValuesHTML) {
       lastLiveValuesHTML = nextLiveHTML;
@@ -3071,7 +3088,11 @@
               snap.y,
               activeTab.params,
               viewState,
-              { snapToGrid: snapPointToGrid }
+              {
+                snapToGrid: snapPointToGrid,
+                allTabParams: paramTabs.map(t => t.params),
+                activeTabIndex
+              }
             );
             activeTab.params._dragDecimalMode = true;
             clearChangedParamFractions(activeTab.params, prevParams, null);
@@ -3330,7 +3351,11 @@
             snap.y,
             activeTab.params,
             viewState,
-            { snapToGrid: snapPointToGrid }
+            {
+              snapToGrid: snapPointToGrid,
+              allTabParams: paramTabs.map(t => t.params),
+              activeTabIndex
+            }
           );
           activeTab.params._dragDecimalMode = true;
           clearChangedParamFractions(activeTab.params, prevParams, null);
@@ -3503,7 +3528,11 @@
         gizmoDragState,
         mx,
         my,
-        { snapToGrid: snapPointToGrid }
+        {
+          snapToGrid: snapPointToGrid,
+          allTabParams: paramTabs.map(t => t.params),
+          activeTabIndex
+        }
       );
       if (res && res.paramsChanged) {
         targetParams._dragDecimalMode = true;
@@ -3570,7 +3599,11 @@
           worldY,
           tab.params,
           viewState,
-          { snapToGrid: snapPointToGrid }
+          {
+            snapToGrid: snapPointToGrid,
+            allTabParams: paramTabs.map(t => t.params),
+            activeTabIndex: draggingTabIndex
+          }
         );
         tab.params._dragDecimalMode = true;
         clearChangedParamFractions(tab.params, prevParams, null);
@@ -3898,6 +3931,7 @@
                 if (activeTopic.onParamChange) {
                   activeTopic.onParamChange(targetParams, simState);
                 }
+                clearChangedParamFractions(targetParams, prevParams, null);
                 updateActiveTabTrackerOnParamChange(prevParams);
                 refreshAllParamUI();
                 updateFormulaAndReadout();
@@ -4094,6 +4128,7 @@
     ) {
       activeTopic.renderBackground(ctx, width, height, viewState);
       const multi = paramTabs.length > 1;
+      const allTabParams = paramTabs.map(t => t.params);
       paramTabs.forEach((tab, idx) => {
         if (idx !== activeTabIndex) {
           activeTopic.renderCurve(ctx, width, height, tab.params, {
@@ -4107,7 +4142,9 @@
             draggingHandleId: idx === draggingTabIndex ? draggingHandleId : null,
             isLabelHovered: idx === hoveredLabelTabIndex,
             hideLabel: pointEditorCtrl.isOpen() && pointEditorCtrl.getTabIndex() === idx,
-            tabIndex: idx
+            tabIndex: idx,
+            allTabParams,
+            activeTabIndex
           });
         }
       });
@@ -4123,20 +4160,27 @@
           view: viewState,
           trackerX: activeTab ? activeTab.trackerX : 0,
           isHovered: activeTabIndex === hoveredTabIndex,
-          isDragging: activeTabIndex === draggingTabIndex,
+          isDragging: activeTabIndex === draggingTabIndex || Boolean(draggingGizmoHandleId),
           hoveredHandleId: activeTabIndex === hoveredTabIndex ? hoveredHandleId : null,
           draggingHandleId: activeTabIndex === draggingTabIndex ? draggingHandleId : null,
+          draggingGizmoHandleId,
           isLabelHovered: activeTabIndex === hoveredLabelTabIndex,
           hideLabel: pointEditorCtrl.isOpen() && pointEditorCtrl.getTabIndex() === activeTabIndex,
-          tabIndex: activeTabIndex
+          tabIndex: activeTabIndex,
+          allTabParams,
+          activeTabIndex
         }
       );
-      setTextWithPhi(
-        overlayReadout,
-        multi && activeTab && readoutText
-          ? `${getTabLabel(activeTab)} • ${readoutText}`
-          : (readoutText || "")
-      );
+      if (activeTopic.hideCanvasLegend) {
+        if (overlayReadout) overlayReadout.textContent = "";
+      } else {
+        setTextWithPhi(
+          overlayReadout,
+          multi && activeTab && readoutText
+            ? `${getTabLabel(activeTab)} • ${readoutText}`
+            : (readoutText || "")
+        );
+      }
 
       if (
         hoverCurvePoint &&

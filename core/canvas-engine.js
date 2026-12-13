@@ -1323,11 +1323,14 @@
     const color = opts.color || getDefaultPlotColor();
     const unitSuffix = opts.unit ? ` ${opts.unit}` : "";
     const tabFrac = (opts.tabIndex !== undefined && opts.tabIndex !== null && activeTrackerFractionsMap[opts.tabIndex]) || null;
-    const xTok = opts.xFraction || (tabFrac && tabFrac.x) || formatPointNumber(opts.x, zoom);
-    const yTok = opts.yFraction || (tabFrac && tabFrac.y) || formatPointNumber(opts.y, zoom);
+    const dispX = Number.isFinite(opts.displayX) ? opts.displayX : opts.x;
+    const dispY = Number.isFinite(opts.displayY) ? opts.displayY : opts.y;
+    const xTok = opts.xFraction || (tabFrac && tabFrac.x) || formatPointNumber(dispX, zoom);
+    const yTok = opts.yFraction || (tabFrac && tabFrac.y) || formatPointNumber(dispY, zoom);
+    const prefix = opts.prefix ? String(opts.prefix) : "";
     const tokens = unitSuffix
-      ? ["(", xTok, unitSuffix, "; ", yTok, unitSuffix, ")"]
-      : ["(", xTok, "; ", yTok, ")"];
+      ? (prefix ? [prefix, "(", xTok, unitSuffix, "; ", yTok, unitSuffix, ")"] : ["(", xTok, unitSuffix, "; ", yTok, unitSuffix, ")"])
+      : (prefix ? [prefix, "(", xTok, "; ", yTok, ")"] : ["(", xTok, "; ", yTok, ")"]);
     const isStacked = hasStackedFractionToken(tokens);
     const baseFont = "600 12px monospace";
     const fracFont = "600 10.5px monospace";

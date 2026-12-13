@@ -102,8 +102,8 @@
              `${xIntText}<br>` +
              `${trend}`;
     },
-    getDefaultTrackerX() {
-      return 0;
+    getDefaultTrackerX(p) {
+      return Number.isFinite(Number(p && p._gizmoAnchorX)) ? Number(p._gizmoAnchorX) : 0;
     },
     clampTrackerX(x) {
       return Number.isFinite(x) ? x : 0;
@@ -120,8 +120,15 @@
       }
       return { valid: true, x: (y - p.b) / p.m };
     },
-    transformTrackerX(x) {
-      return Number.isFinite(x) ? x : 0;
+    transformTrackerX(x, prevP, nextP) {
+      const prevAx = Number.isFinite(Number(prevP && prevP._gizmoAnchorX))
+        ? Number(prevP._gizmoAnchorX)
+        : 0;
+      const nextAx = Number.isFinite(Number(nextP && nextP._gizmoAnchorX))
+        ? Number(nextP._gizmoAnchorX)
+        : 0;
+      const prevX = Number.isFinite(x) ? x : prevAx;
+      return prevX + (nextAx - prevAx);
     },
     evaluateAtX(x, p) {
       return p.m * x + p.b;

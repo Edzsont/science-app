@@ -296,7 +296,10 @@
         if (res.paramsChanged && deps.onParamsMutated) {
           deps.onParamsMutated();
         }
-        centerViewOnPoint(res.x, res.y);
+        centerViewOnPoint(
+          Number.isFinite(res.canvasX) ? res.canvasX : res.x,
+          Number.isFinite(res.canvasY) ? res.canvasY : res.y
+        );
         pointEditorX.value = tab._trackerFractions.x ? tab._trackerFractions.x.inline : formatEditorCoord(res.x);
         pointEditorY.value = tab._trackerFractions.y ? tab._trackerFractions.y.inline : formatEditorCoord(res.y);
         pointEditorX.classList.remove("invalid");

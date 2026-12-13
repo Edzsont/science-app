@@ -184,11 +184,15 @@ window.LabI18n.registerLocale("hu", {
     circleNoYIntercepts: "Nincs y-tengelymetszet",
     circleOverlay: "C({h}; {k}) | r = {r} | P({x}; {y})",
     vectorComponents: "Komponensek: v = ({vx}; {vy})",
+    vectorStart: "Kezdőpont: P₀ = ({x}; {y})",
+    vectorEnd: "Végpont: P₁ = ({x}; {y})",
     vectorMagnitude: "Hossz: |v| = {mag}",
     vectorAngle: "Irányszög: φ = {deg}° ({rad} rad)",
     vectorUnit: "Egységvektor: û = ({ux}; {uy})",
     vectorZeroUnit: "Egységvektor: nincs (nullvektor)",
     vectorOverlay: "v = ({vx}; {vy}) | |v| = {mag} | φ = {deg}°",
+    vectorOverlayWithStart: "v = ({vx}; {vy}) | P₀ = ({x0}; {y0}) | |v| = {mag} | φ = {deg}°",
+    vectorChainSum: "Láncösszeg: Σv = ({vx}; {vy}), |Σv| = {mag}, φ = {deg}°",
     unitCircleAngle: "Szög: α = {deg}° ({rad} rad{piSuffix})",
     unitCircleCos: "cos(α) = x = {val}",
     unitCircleSin: "sin(α) = y = {val}",
@@ -293,12 +297,14 @@ window.LabI18n.registerLocale("hu", {
     },
     "vector-explorer": {
       title: "2D vektorok",
-      description: "Húzd a vektor végét vagy állítsd a (vₓ; vᵧ) komponenseket, a |v| hosszt és a φ szöget a síkvektorok vizsgálatához és összehasonlításához.",
+      description: "Húzd a vektor kezdőpontját vagy végét, illeszd egymáshoz a vektorokat, vagy állítsd a (vₓ; vᵧ) komponenseket, a |v| hosszt, a φ szöget és az (x₀; y₀) kezdőpontot.",
       sliders: {
         vx: "vₓ - x komponens",
         vy: "vᵧ - y komponens",
         mag: "|v| - hossz",
-        angle: "φ - irányszög"
+        angle: "φ - irányszög",
+        x0: "x₀ - kezdőpont x",
+        y0: "y₀ - kezdőpont y"
       }
     },
     "exponential-explorer": {

@@ -184,11 +184,15 @@ window.LabI18n.registerLocale("en", {
     circleNoYIntercepts: "No y-intercepts",
     circleOverlay: "C({h}; {k}) | r = {r} | P({x}; {y})",
     vectorComponents: "Components: v = ({vx}; {vy})",
+    vectorStart: "Start point: P₀ = ({x}; {y})",
+    vectorEnd: "End point: P₁ = ({x}; {y})",
     vectorMagnitude: "Magnitude: |v| = {mag}",
     vectorAngle: "Direction angle: φ = {deg}° ({rad} rad)",
     vectorUnit: "Unit vector: û = ({ux}; {uy})",
     vectorZeroUnit: "Unit vector: undefined (zero vector)",
     vectorOverlay: "v = ({vx}; {vy}) | |v| = {mag} | φ = {deg}°",
+    vectorOverlayWithStart: "v = ({vx}; {vy}) | P₀ = ({x0}; {y0}) | |v| = {mag} | φ = {deg}°",
+    vectorChainSum: "Chain sum: Σv = ({vx}; {vy}), |Σv| = {mag}, φ = {deg}°",
     unitCircleAngle: "Angle: α = {deg}° ({rad} rad{piSuffix})",
     unitCircleCos: "cos(α) = x = {val}",
     unitCircleSin: "sin(α) = y = {val}",
@@ -293,12 +297,14 @@ window.LabI18n.registerLocale("en", {
     },
     "vector-explorer": {
       title: "2D Vectors",
-      description: "Drag the vector tip or adjust components (vₓ; vᵧ), magnitude |v|, and angle φ to explore 2D vectors and compare multiple vectors.",
+      description: "Drag the vector's start or tip, snap vectors head-to-tail, or adjust components (vₓ; vᵧ), magnitude |v|, angle φ, and initial point (x₀; y₀).",
       sliders: {
         vx: "vₓ - x component",
         vy: "vᵧ - y component",
         mag: "|v| - magnitude",
-        angle: "φ - angle"
+        angle: "φ - angle",
+        x0: "x₀ - start x",
+        y0: "y₀ - start y"
       }
     },
     "exponential-explorer": {
