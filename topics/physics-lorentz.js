@@ -280,13 +280,7 @@
       const view = (options && options.view) || { zoom: 1, offsetX: 0, offsetY: 0 };
       const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, view);
 
-      const themeColors = window.getLabThemeColors
-        ? window.getLabThemeColors()
-        : {
-            fieldStroke: "rgba(148, 163, 184, 0.25)",
-            fieldFill: "rgba(148, 163, 184, 0.35)",
-            accentPoint: "#34d399"
-          };
+      const themeColors = window.getLabThemeColors();
 
       // Draw Magnetic Field B_z symbols (+B out of screen = dots, -B into screen = crosses)
       ctx.save();
@@ -311,7 +305,7 @@
       }
       ctx.restore();
 
-      const plotColor = (rawPreview && rawPreview.plotColor) || (p && p.plotColor) || "#38bdf8";
+      const plotColor = (rawPreview && rawPreview.plotColor) || (p && p.plotColor) || canvasEngine.DEFAULT_PLOT_COLOR;
 
       function drawPredictedPath(horizon, dash, alpha) {
         if (!horizon.points || horizon.points.length < 2) return;
@@ -422,7 +416,7 @@
       const drawPy = cy - curY * scale;
 
       ctx.save();
-      ctx.fillStyle = themeColors.isLight ? "#ffffff" : "#0b1120";
+      ctx.fillStyle = themeColors.pointHalo;
       ctx.beginPath();
       ctx.arc(drawPx, drawPy, 10, 0, Math.PI * 2);
       ctx.fill();

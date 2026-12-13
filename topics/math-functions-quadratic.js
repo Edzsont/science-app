@@ -153,7 +153,7 @@ window.registerTopic({
     const isHovered = Boolean(options && options.isHovered);
     const isDragging = Boolean(options && options.isDragging);
 
-    const plotColor = p.plotColor || "#38bdf8";
+    const plotColor = (p && p.plotColor) || this.defaultColor;
 
     // Plot Parabola: f(x) = a(x + b)^2 + c
     ctx.save();

@@ -476,13 +476,13 @@
     ctx.quadraticCurveTo(lx, ly, lx + r, ly);
     ctx.closePath();
 
-    ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.94)" : "rgba(15, 23, 42, 0.92)";
+    ctx.fillStyle = tc.pillBg;
     ctx.fill();
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    const textColor = isLight ? "#0f172a" : "#f8fafc";
+    const textColor = tc.pillText;
     if (canvasEngine && typeof canvasEngine.fillTokenBadge === "function") {
       canvasEngine.fillTokenBadge(ctx, textOrTokens, lx + padX, ly + boxH / 2, textColor, baseFont, fracFont);
     } else if (canvasEngine && typeof canvasEngine.fillRichBadgeText === "function") {
@@ -504,11 +504,9 @@
     const opts = options || {};
     const hoveredId = opts.hoveredId || null;
     const draggingId = opts.draggingId || null;
-    const plotColor = (p && p.plotColor) || "#38bdf8";
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
-    const cutoutColor = isLight ? "rgba(255, 255, 255, 0.92)" : "rgba(11, 17, 32, 0.9)";
+    const tc = window.getLabThemeColors ? window.getLabThemeColors() : {};
+    const plotColor = (p && p.plotColor) || tc.defaultPlot;
+    const cutoutColor = tc.gizmoCutout;
 
     // First draw subtle dashed connectors and rotation arcs beneath handles
     layout.handles.forEach(h => {
@@ -693,8 +691,7 @@
         activeBadgeHandle.px,
         activeBadgeHandle.py,
         activeBadgeHandle.readout,
-        plotColor,
-        isLight
+        plotColor
       );
     }
   }

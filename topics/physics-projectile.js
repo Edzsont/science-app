@@ -54,7 +54,9 @@
     categoryKey: "kinematics",
     category: "Physics • Kinematics",
     title: "Projectile Motion in Gravity",
-    defaultColor: "#f59e0b",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[3];
+    },
     description: "Launch a projectile from (x₀; y₀) under uniform downward gravity and observe its parabolic trajectory, range, and peak height.",
     animated: true,
     multiTab: true,
@@ -421,17 +423,14 @@
       const view = (options && options.view) || { zoom: 1, offsetX: 0, offsetY: 0 };
       const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, view);
       const previewParams = (options && options.previewParams) || p;
-      const plotColor = previewParams.plotColor || p.plotColor || "#f59e0b";
+      const themeColors = window.getLabThemeColors();
+      const plotColor = previewParams.plotColor || p.plotColor || this.defaultColor;
       const isActive = !options || options.isActive !== false;
       const drawGround = !options || options.drawGround !== false;
       const showMarkers = options && options.showMarkers !== undefined ? options.showMarkers : isActive;
       const showObjectLabel = options && options.showObjectLabel !== undefined ? options.showObjectLabel : isActive;
       const hideObjectLabel = Boolean(options && options.hideObjectLabel);
       const emphasized = Boolean(options && (options.isHovered || options.isDragging));
-
-      const themeColors = window.getLabThemeColors
-        ? window.getLabThemeColors()
-        : { ground: "#475569", accentPoint: "#34d399" };
 
       // Highlight ground axis at y = 0
       if (drawGround && cy >= -4 && cy <= height + 4) {
@@ -556,7 +555,7 @@
 
       ctx.save();
       ctx.globalAlpha = isActive || emphasized ? 1 : 0.86;
-      ctx.fillStyle = themeColors.isLight ? "#ffffff" : "#0b1120";
+      ctx.fillStyle = themeColors.pointHalo;
       ctx.beginPath();
       ctx.arc(bx, by, ballRadius + 2.5, 0, Math.PI * 2);
       ctx.fill();
@@ -567,7 +566,7 @@
       ctx.fill();
 
       if (isActive && emphasized) {
-        ctx.strokeStyle = themeColors.isLight ? "rgba(15, 23, 42, 0.4)" : "rgba(255, 255, 255, 0.65)";
+        ctx.strokeStyle = themeColors.pointStroke;
         ctx.lineWidth = 1.6;
         ctx.stroke();
       }

@@ -5,7 +5,13 @@
   const MIN_ZOOM = 0.05;
   const MAX_ZOOM = 50;
   const ZOOM_STEP_FACTOR = 1.25;
-  const DEFAULT_PLOT_COLOR = "#38bdf8";
+  function getThemeColors() {
+    return window.getLabThemeColors ? window.getLabThemeColors() : {};
+  }
+
+  function getDefaultPlotColor() {
+    return getThemeColors().defaultPlot || "";
+  }
   const MAX_SAFE_VIEW_OFFSET = 1e8;
 
   function clampOffset(val) {
@@ -115,10 +121,7 @@
     const isPiY = opts.yAxisUnit === "pi";
 
     const { scale, cx, cy } = getCoordinateMetrics(width, height, view);
-    const themeColors = window.getLabThemeColors
-      ? window.getLabThemeColors()
-      : { grid: "#1e293b", axes: "#64748b", ticks: "#64748b" };
-
+    const themeColors = getThemeColors();
     const { stepX, stepY, piStepX, piStepY } = getGridSteps(scale, {
       axisUnits: {
         x: isPiX ? "pi" : undefined,
@@ -199,8 +202,8 @@
       }
       const xLabelStride =
         maxTickW + 8 <= stepPxX ? 1 :
-        maxTickW + 8 <= stepPxX * 2 ? 2 :
-        maxTickW + 8 <= stepPxX * 5 ? 5 : 10;
+          maxTickW + 8 <= stepPxX * 2 ? 2 :
+            maxTickW + 8 <= stepPxX * 5 ? 5 : 10;
 
       let lastXLabelRight = -Infinity;
       for (let k = kXStart; k <= kXEnd; k++) {
@@ -237,13 +240,8 @@
   function renderAsymptotes(ctx, width, height, view, asymptotes) {
     if (!asymptotes) return;
     const { scale, cx, cy } = getCoordinateMetrics(width, height, view);
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
-    const stroke =
-      asymptotes.color ||
-      (isLight ? "rgba(100, 116, 139, 0.5)" : "rgba(148, 163, 184, 0.38)");
-
+    const tc = getThemeColors();
+    const stroke = asymptotes.color || tc.asymptote;
     ctx.save();
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 1.25;
@@ -452,9 +450,7 @@
   function drawTokenBadge(ctx, width, height, px, py, input, color, opts) {
     const tokens = normalizeBadgeTokens(input);
     if (tokens.length === 0) return;
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
+    const tc = getThemeColors();
     const isStacked = hasStackedFractionToken(tokens);
     const baseFont = (opts && opts.baseFont) || DEFAULT_BADGE_BASE_FONT;
     const fracFont = (opts && opts.fracFont) || "600 10.5px monospace";
@@ -485,7 +481,7 @@
     }
 
     drawRoundedRectPath(ctx, placed.lx, placed.ly, boxW, boxH, (opts && opts.radius) || 5);
-    ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.94)" : "rgba(15, 23, 42, 0.92)";
+    ctx.fillStyle = tc.pillBg;
     ctx.fill();
     ctx.strokeStyle = color;
     ctx.globalAlpha = opts && opts.borderAlpha !== undefined ? opts.borderAlpha : 0.78;
@@ -493,8 +489,7 @@
     ctx.stroke();
 
     ctx.globalAlpha = 0.98;
-    const textColor = isLight ? "#0f172a" : "#e2e8f0";
-    fillTokenBadge(ctx, tokens, placed.lx + padX, placed.ly + boxH / 2, textColor, baseFont, fracFont);
+    fillTokenBadge(ctx, tokens, placed.lx + padX, placed.ly + boxH / 2, tc.pillText, baseFont, fracFont);
     ctx.restore();
   }
 
@@ -712,20 +707,18 @@
 
     if (px < -30 || px > width + 30 || py < -30 || py > height + 30) return;
 
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
-    const color = opts.color || DEFAULT_PLOT_COLOR;
+    const color = opts.color || getDefaultPlotColor();
     const isActive = opts.isActive !== false;
     const emphasized = Boolean(opts.isHovered || opts.isDragging);
     const labelEmphasized = Boolean(opts.isLabelHovered);
     const radius = emphasized ? 7.5 : isActive ? 6 : 5;
 
+    const tc = getThemeColors();
     ctx.save();
     ctx.globalAlpha = isActive || emphasized ? 1 : 0.88;
 
     // Contrast halo separating point from its same-colored curve
-    ctx.fillStyle = isLight ? "#ffffff" : "#0b1120";
+    ctx.fillStyle = tc.pointHalo;
     ctx.beginPath();
     ctx.arc(px, py, radius + 2.5, 0, Math.PI * 2);
     ctx.fill();
@@ -737,7 +730,7 @@
     ctx.fill();
 
     if (emphasized || isActive) {
-      ctx.strokeStyle = isLight ? "rgba(15, 23, 42, 0.35)" : "rgba(255, 255, 255, 0.6)";
+      ctx.strokeStyle = tc.pointStroke;
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
@@ -782,13 +775,13 @@
       }
 
       drawRoundedRectPath(ctx, lx, ly, boxW, boxH, 6);
-      ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.94)" : "rgba(15, 23, 42, 0.92)";
+      ctx.fillStyle = tc.pillBg;
       ctx.fill();
       ctx.strokeStyle = color;
       ctx.lineWidth = isActive || emphasized || labelEmphasized ? 1.8 : 1.1;
       ctx.stroke();
 
-      const textColor = isLight ? "#0f172a" : "#f1f5f9";
+      const textColor = tc.pillText;
       fillTokenBadge(ctx, tokens, lx + padX, ly + boxH / 2, textColor, baseFont, fracFont);
     }
 
@@ -805,15 +798,13 @@
 
     if (px < -20 || px > width + 20 || py < -20 || py > height + 20) return;
 
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
-    const color = opts.color || DEFAULT_PLOT_COLOR;
+    const tc = getThemeColors();
+    const color = opts.color || getDefaultPlotColor();
 
     ctx.save();
     // Subtle contrast halo + smaller temporary indicator dot
     ctx.globalAlpha = 0.92;
-    ctx.fillStyle = isLight ? "#ffffff" : "#0b1120";
+    ctx.fillStyle = tc.pointHalo;
     ctx.beginPath();
     ctx.arc(px, py, 5.2, 0, Math.PI * 2);
     ctx.fill();
@@ -853,7 +844,7 @@
     }
 
     drawRoundedRectPath(ctx, lx, ly, boxW, boxH, 5);
-    ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.9)" : "rgba(15, 23, 42, 0.88)";
+    ctx.fillStyle = tc.pillBgMuted;
     ctx.fill();
     ctx.strokeStyle = color;
     ctx.globalAlpha = 0.72;
@@ -861,7 +852,7 @@
     ctx.stroke();
 
     ctx.globalAlpha = 0.96;
-    ctx.fillStyle = isLight ? "#0f172a" : "#e2e8f0";
+    ctx.fillStyle = tc.pillTextMuted;
     ctx.textBaseline = "middle";
     ctx.fillText(labelText, lx + padX, ly + boxH / 2 + 0.5);
     ctx.restore();
@@ -1238,10 +1229,8 @@
 
     if (px < -40 || px > width + 40 || py < -40 || py > height + 40) return;
 
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
-    const color = opts.color || DEFAULT_PLOT_COLOR;
+    const tc = getThemeColors();
+    const color = opts.color || getDefaultPlotColor();
     const radius = opts.radius || 4.2;
 
     ctx.save();
@@ -1261,7 +1250,7 @@
     }
 
     ctx.globalAlpha = opts.alpha !== undefined ? opts.alpha : 0.92;
-    ctx.fillStyle = isLight ? "#ffffff" : "#0b1120";
+    ctx.fillStyle = tc.pointHalo;
     ctx.beginPath();
     ctx.arc(px, py, radius + 2, 0, Math.PI * 2);
     ctx.fill();
@@ -1302,7 +1291,7 @@
       }
 
       drawRoundedRectPath(ctx, lx, ly, boxW, boxH, 5);
-      ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.9)" : "rgba(15, 23, 42, 0.88)";
+      ctx.fillStyle = tc.pillBgMuted;
       ctx.globalAlpha = 0.95;
       ctx.fill();
       ctx.strokeStyle = color;
@@ -1311,7 +1300,7 @@
       ctx.stroke();
 
       ctx.globalAlpha = 0.96;
-      const textColor = isLight ? "#0f172a" : "#e2e8f0";
+      const textColor = tc.pillTextMuted;
       fillTokenBadge(ctx, tokens, lx + padX, ly + boxH / 2, textColor, baseFont, fracFont);
     } else {
       placedAnchorCircles.push({ px, py, r: radius + 4 });
@@ -1330,10 +1319,8 @@
 
     if (px < -40 || px > width + 40 || py < -40 || py > height + 40) return;
 
-    const isLight =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "light";
-    const color = opts.color || DEFAULT_PLOT_COLOR;
+    const tc = getThemeColors();
+    const color = opts.color || getDefaultPlotColor();
     const unitSuffix = opts.unit ? ` ${opts.unit}` : "";
     const tabFrac = (opts.tabIndex !== undefined && opts.tabIndex !== null && activeTrackerFractionsMap[opts.tabIndex]) || null;
     const xTok = opts.xFraction || (tabFrac && tabFrac.x) || formatPointNumber(opts.x, zoom);
@@ -1387,13 +1374,13 @@
       }
 
       drawRoundedRectPath(ctx, lx, ly, boxW, boxH, 6);
-      ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.94)" : "rgba(15, 23, 42, 0.92)";
+      ctx.fillStyle = tc.pillBg;
       ctx.fill();
       ctx.strokeStyle = color;
       ctx.lineWidth = opts.isLabelHovered ? 2.1 : 1.6;
       ctx.stroke();
 
-      const textColor = isLight ? "#0f172a" : "#f1f5f9";
+      const textColor = tc.pillText;
       fillTokenBadge(ctx, tokens, lx + padX, ly + boxH / 2, textColor, baseFont, fracFont);
     }
     ctx.restore();
@@ -1409,7 +1396,6 @@
     MIN_ZOOM,
     MAX_ZOOM,
     ZOOM_STEP_FACTOR,
-    DEFAULT_PLOT_COLOR,
     MAX_SAFE_VIEW_OFFSET,
     clampOffset,
     getCoordinateMetrics,
@@ -1443,4 +1429,8 @@
     formatPiTick,
     getGridSteps
   };
+  Object.defineProperty(window.LabCore.canvas, "DEFAULT_PLOT_COLOR", {
+    enumerable: true,
+    get: getDefaultPlotColor
+  });
 })();

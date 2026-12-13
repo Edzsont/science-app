@@ -127,7 +127,7 @@
       const isActive = !options || options.isActive !== false;
       const isHovered = Boolean(options && options.isHovered);
       const isDragging = Boolean(options && options.isDragging);
-      const plotColor = p.plotColor || "#38bdf8";
+      const plotColor = (p && p.plotColor) || this.defaultColor;
 
       const omega = T.getOmega(p);
       const xMin = (0 - cx) / scale;

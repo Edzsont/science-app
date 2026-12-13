@@ -210,7 +210,7 @@ window.registerTopic({
     const isHovered = Boolean(options && options.isHovered);
     const isDragging = Boolean(options && options.isDragging);
 
-    const plotColor = p.plotColor || "#38bdf8";
+    const plotColor = (p && p.plotColor) || this.defaultColor;
 
     // Plot f(x) = effA * sqrt(signX * x + b) + c
     const startX = -p.b / p.signX;

@@ -398,6 +398,8 @@
       anchorRadius: (opts && opts.anchorRadius) || 5
     });
 
+    const tc = window.getLabThemeColors();
+
     const r = 5;
     ctx.beginPath();
     ctx.moveTo(placed.lx + r, placed.ly);
@@ -411,7 +413,7 @@
     ctx.quadraticCurveTo(placed.lx, placed.ly, placed.lx + r, placed.ly);
     ctx.closePath();
 
-    ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.94)" : "rgba(15, 23, 42, 0.92)";
+    ctx.fillStyle = tc.pillBg;
     ctx.fill();
     ctx.strokeStyle = color;
     ctx.globalAlpha = 0.78;
@@ -419,7 +421,7 @@
     ctx.stroke();
 
     ctx.globalAlpha = 0.98;
-    ctx.fillStyle = isLight ? "#0f172a" : "#e2e8f0";
+    ctx.fillStyle = tc.pillText;
     ctx.textBaseline = "middle";
     if (typeof canvasEngine.fillRichBadgeText === "function") {
       canvasEngine.fillRichBadgeText(ctx, text, placed.lx + padX, placed.ly + boxH / 2 + 0.5, baseFont);
@@ -452,7 +454,9 @@
     categoryKey: "trigonometry",
     category: "Mathematics • Trigonometry",
     title: "Unit Circle (sin & cos)",
-    defaultColor: "#38bdf8",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[1];
+    },
     disablePanZoom: true,
     singleTabOnly: true,
     hidePlotColor: true,
@@ -641,13 +645,14 @@
       const isActive = !options || options.isActive !== false;
       const hoveredHandleId = options && options.hoveredHandleId;
       const draggingHandleId = options && options.draggingHandleId;
-      const plotColor = (p && p.plotColor) || "#38bdf8";
       const isLight =
         typeof document !== "undefined" &&
         document.documentElement.dataset.theme === "light";
 
-      const cosColor = isLight ? "#d97706" : "#f59e0b";
-      const sinColor = isLight ? "#059669" : "#10b981";
+      const tc = window.getLabThemeColors();
+      const plotColor = (p && p.plotColor) || this.defaultColor;
+      const cosColor = tc.presetPlots[3];
+      const sinColor = tc.accentPoint;
 
       const a = getAngleState(p);
       const px = cx + a.cos * scale;
@@ -820,7 +825,7 @@
           const sx = px >= cx ? -sq : sq;
           const sy = py <= cy ? -sq : sq;
           ctx.save();
-          ctx.strokeStyle = isLight ? "rgba(15, 23, 42, 0.5)" : "rgba(226, 232, 240, 0.5)";
+          ctx.strokeStyle = tc.pointStroke;
           ctx.lineWidth = 1.3;
           ctx.beginPath();
           ctx.moveTo(px + sx, cy);
@@ -843,7 +848,7 @@
 
         // Origin marker
         ctx.save();
-        ctx.fillStyle = isLight ? "#0f172a" : "#f8fafc";
+        ctx.fillStyle = tc.pillText;
         ctx.beginPath();
         ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
         ctx.fill();

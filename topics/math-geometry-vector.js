@@ -101,7 +101,9 @@
     categoryKey: "algebra",
     category: "Mathematics • Algebra",
     title: "2D Vectors",
-    defaultColor: "#34d399",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[2];
+    },
     genericFormula: [
       String.raw`\vec{v} = \begin{pmatrix} v_x \\ v_y \end{pmatrix}`,
       String.raw`|\vec{v}| = \sqrt{v_x^2 + v_y^2}, \quad \varphi = \operatorname{atan2}(v_y, v_x)`
@@ -322,7 +324,8 @@
       const hoveredHandleId = options && options.hoveredHandleId;
       const draggingHandleId = options && options.draggingHandleId;
       const emphasized = Boolean(hoveredHandleId === "tip" || draggingHandleId === "tip");
-      const plotColor = (p && p.plotColor) || "#34d399";
+      const tc = window.getLabThemeColors();
+      const plotColor = (p && p.plotColor) || this.defaultColor;
       const isLight =
         typeof document !== "undefined" &&
         document.documentElement.dataset.theme === "light";
@@ -466,7 +469,7 @@
 
       // Hover/drag feedback halo around tip
       if (isActive && emphasized) {
-        ctx.strokeStyle = isLight ? "rgba(15, 23, 42, 0.35)" : "rgba(255, 255, 255, 0.75)";
+        ctx.strokeStyle = tc.pointStroke;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(tipPx, tipPy, 10, 0, Math.PI * 2);

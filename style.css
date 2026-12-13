@@ -1,67 +1,127 @@
 :root {
   color-scheme: dark;
-  /* Surfaces — Deep Abyss & Dark Slate */
-  --bg: #0d1314;
-  --surface: #141d1f;
-  --surface-alt: #1d292c;
-  --border: #28373b;
+  /* Surfaces — Deep Midnight Indigo & Royal Navy */
+  --bg: #0a0f26;
+  --surface: #121a3d;
+  --surface-alt: #1b2654;
+  --border: #2e3f7f;
 
-  /* Typography — Seafoam & Fog */
-  --text: #e6f0ee;
-  --text-muted: #8fa6a8;
+  /* Typography — Crisp Ice Blue */
+  --text: #eef4ff;
+  --text-muted: #9eb0e0;
 
-  /* Primary (Bioluminescent Teal) & Secondary Accent (Glacier Sky) */
-  --primary: #2dd4bf;
-  --primary-soft: rgba(45, 212, 191, 0.16);
-  --on-primary: #071a18;
-  --accent: #38bdf8;
-  --accent-soft: rgba(56, 189, 248, 0.18);
-  --on-accent: #081826;
+  /* Primary (Electric Cyan) & Secondary Accent (Vibrant Amber) */
+  --primary: #00e5ff;
+  --primary-soft: rgba(0, 229, 255, 0.18);
+  --on-primary: #041824;
+  --accent: #ffb703;
+  --accent-soft: rgba(255, 183, 3, 0.2);
+  --on-accent: #1f1400;
 
   /* Semantic Status */
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.18);
-  --success: #4ade80;
+  --danger: #ff4d6d;
+  --danger-soft: rgba(255, 77, 109, 0.2);
+  --success: #2ceaa3;
 
   /* Canvas & Overlays */
-  --canvas-bg: #090e0f;
-  --overlay-bg: rgba(20, 29, 31, 0.84);
-  --formula-generic-bg: rgba(13, 19, 20, 0.65);
-  --swatch-active-border: #e6f0ee;
-  --shadow-drawer: 0 18px 40px rgba(3, 8, 9, 0.58);
+  --canvas-bg: #060919;
+  --overlay-bg: rgba(18, 26, 61, 0.88);
+  --formula-generic-bg: rgba(10, 15, 38, 0.72);
+  --swatch-active-border: #ffffff;
+  --shadow-drawer: 0 20px 44px rgba(2, 4, 14, 0.72);
+
+  /* Canvas 2D Drawing Tokens (read by JS) */
+  --canvas-grid: #16204a;
+  --canvas-axes: #5d73bd;
+  --canvas-ticks: #9eb0e0;
+  --canvas-asymptote: rgba(158, 176, 224, 0.42);
+  --canvas-ground: #495fa6;
+  --canvas-field-stroke: rgba(158, 176, 224, 0.3);
+  --canvas-field-fill: rgba(158, 176, 224, 0.42);
+  --canvas-point-halo: #060919;
+  --canvas-point-stroke: rgba(255, 255, 255, 0.78);
+  --canvas-pill-bg: rgba(18, 26, 61, 0.94);
+  --canvas-pill-bg-muted: rgba(18, 26, 61, 0.9);
+  --canvas-pill-text: #eef4ff;
+  --canvas-pill-text-muted: #ced9f7;
+  --canvas-gizmo-cutout: rgba(6, 9, 25, 0.92);
+
+  /* Plot Swatch Palette (vibrant high-contrast hues) */
+  --plot-color-1: #00e5ff;
+  /* Electric Cyan */
+  --plot-color-2: #ffb703;
+  /* Vivid Marigold */
+  --plot-color-3: #2ceaa3;
+  /* Neon Mint */
+  --plot-color-4: #ff4d6d;
+  /* Vibrant Rose-Coral */
+  --plot-color-5: #c77dff;
+  /* Bright Orchid */
+  --plot-color-6: #4cc9f0;
+  /* Azure Sky */
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  /* Surfaces — Mist White, Pure Snow & Soft Lichen */
-  --bg: #f4f7f6;
-  --surface: #ffffff;
-  --surface-alt: #e8efed;
-  --border: #cddbd7;
+  /* Surfaces — Warm Sunlit Cream & Ivory */
+  --bg: #f6efe0;
+  --surface: #fffdf7;
+  --surface-alt: #ede2cc;
+  --border: #d4c3a3;
 
-  /* Typography — Dark Pine & Weathered Slate */
-  --text: #102022;
-  --text-muted: #4a6163;
+  /* Typography — Deep Espresso & Warm Umber */
+  --text: #1c162e;
+  --text-muted: #594e73;
 
-  /* Primary (Deep Spruce) & Secondary Accent (Fjord Blue) */
-  --primary: #0f766e;
-  --primary-soft: rgba(15, 118, 110, 0.12);
+  /* Primary (Royal Cobalt) & Secondary Accent (Deep Teal) */
+  --primary: #1d4ed8;
+  --primary-soft: rgba(29, 78, 216, 0.14);
   --on-primary: #ffffff;
-  --accent: #0369a1;
-  --accent-soft: rgba(3, 105, 161, 0.12);
+  --accent: #0d9488;
+  --accent-soft: rgba(13, 148, 136, 0.14);
   --on-accent: #ffffff;
 
   /* Semantic Status */
-  --danger: #dc2626;
-  --danger-soft: rgba(220, 38, 38, 0.12);
-  --success: #15803d;
+  --danger: #e11d48;
+  --danger-soft: rgba(225, 29, 72, 0.14);
+  --success: #059669;
 
   /* Canvas & Overlays */
-  --canvas-bg: #f7faf9;
-  --overlay-bg: rgba(255, 255, 255, 0.9);
-  --formula-generic-bg: rgba(232, 239, 237, 0.72);
-  --swatch-active-border: #102022;
-  --shadow-drawer: 0 18px 40px rgba(16, 32, 34, 0.14);
+  --canvas-bg: #fcf9f0;
+  --overlay-bg: rgba(255, 253, 247, 0.92);
+  --formula-generic-bg: rgba(237, 226, 204, 0.78);
+  --swatch-active-border: #1c162e;
+  --shadow-drawer: 0 20px 44px rgba(45, 32, 12, 0.16);
+
+  /* Canvas 2D Drawing Tokens (read by JS) */
+  --canvas-grid: #eadfc9;
+  --canvas-axes: #7a6b99;
+  --canvas-ticks: #594e73;
+  --canvas-asymptote: rgba(89, 78, 115, 0.48);
+  --canvas-ground: #a89674;
+  --canvas-field-stroke: rgba(89, 78, 115, 0.36);
+  --canvas-field-fill: rgba(89, 78, 115, 0.5);
+  --canvas-point-halo: #fcf9f0;
+  --canvas-point-stroke: rgba(28, 22, 46, 0.45);
+  --canvas-pill-bg: rgba(255, 253, 247, 0.95);
+  --canvas-pill-bg-muted: rgba(255, 253, 247, 0.92);
+  --canvas-pill-text: #1c162e;
+  --canvas-pill-text-muted: #352b4f;
+  --canvas-gizmo-cutout: rgba(252, 249, 240, 0.94);
+
+  /* Plot Swatch Palette (rich, saturated light-mode hues) */
+  --plot-color-1: #1d4ed8;
+  /* Royal Cobalt */
+  --plot-color-2: #d97706;
+  /* Rich Amber */
+  --plot-color-3: #059669;
+  /* Deep Emerald */
+  --plot-color-4: #e11d48;
+  /* Ruby Crimson */
+  --plot-color-5: #7c3aed;
+  /* Deep Violet */
+  --plot-color-6: #0284c7;
+  /* Ocean Blue */
 }
 
 * {

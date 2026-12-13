@@ -87,7 +87,9 @@
     categoryKey: "algebra",
     category: "Mathematics • Algebra",
     title: "Circle (Coordinate Geometry)",
-    defaultColor: "#38bdf8",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[1];
+    },
     genericFormula: String.raw`(x - h)^2 + (y - k)^2 = r^2`,
     description: "Drag center C(h; k), radius handle r, or point P(x; y) on the circle to explore (x − h)² + (y − k)² = r² and compare multiple circles.",
     animated: false,
@@ -394,7 +396,8 @@
       const isActive = !options || options.isActive !== false;
       const hoveredHandleId = options && options.hoveredHandleId;
       const draggingHandleId = options && options.draggingHandleId;
-      const plotColor = (p && p.plotColor) || "#38bdf8";
+      const tc = window.getLabThemeColors();
+      const plotColor = (p && p.plotColor) || this.defaultColor;
       const isLight =
         typeof document !== "undefined" &&
         document.documentElement.dataset.theme === "light";
@@ -463,7 +466,7 @@
       const cRad = isActive ? 4.8 : 3.8;
       ctx.save();
       ctx.globalAlpha = isActive ? 1 : 0.74;
-      ctx.fillStyle = isLight ? "#ffffff" : "#0b1120";
+      ctx.fillStyle = tc.pointHalo;
       ctx.beginPath();
       ctx.arc(centerPx, centerPy, cRad + 1.5, 0, Math.PI * 2);
       ctx.fill();

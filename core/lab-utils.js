@@ -317,6 +317,8 @@
     }
     return Number.isFinite(parsed) ? parsed : NaN;
   }
+  
+  const themeColorCache = {};
 
   function parseSymbolicInput(raw) {
     const normalized = normalizeMathExpression(raw);
@@ -455,6 +457,9 @@
     return String(useAbs ? fmt(Math.abs(val)) : val);
   }
 
+  function readCssVar(styles, name) {
+    return styles ? styles.getPropertyValue(name).trim() : "";
+
   function formatCanvasVal(p, key, digits, opts) {
     const negate = Boolean(opts && opts.negate);
     const rawDesc = getParamFraction(p, key);
@@ -468,27 +473,56 @@
     const isLight =
       typeof document !== "undefined" &&
       document.documentElement.dataset.theme === "light";
-    return isLight
-      ? {
-          isLight: true,
-          grid: "#e2e8f0",
-          axes: "#64748b",
-          ticks: "#475569",
-          accentPoint: "#059669",
-          ground: "#94a3b8",
-          fieldStroke: "rgba(71, 85, 105, 0.32)",
-          fieldFill: "rgba(71, 85, 105, 0.45)"
-        }
-      : {
-          isLight: false,
-          grid: "#1e293b",
-          axes: "#64748b",
-          ticks: "#64748b",
-          accentPoint: "#34d399",
-          ground: "#475569",
-          fieldStroke: "rgba(148, 163, 184, 0.25)",
-          fieldFill: "rgba(148, 163, 184, 0.35)"
-        };
+    const cacheKey = isLight ? "light" : "dark";
+    if (themeColorCache[cacheKey]) {
+      return themeColorCache[cacheKey];
+    }
+
+    const styles =
+      typeof window !== "undefined" &&
+        typeof window.getComputedStyle === "function" &&
+        typeof document !== "undefined"
+        ? window.getComputedStyle(document.documentElement)
+        : null;
+
+    const presets = [
+      readCssVar(styles, "--plot-color-1"),
+      readCssVar(styles, "--plot-color-2"),
+      readCssVar(styles, "--plot-color-3"),
+      readCssVar(styles, "--plot-color-4"),
+      readCssVar(styles, "--plot-color-5"),
+      readCssVar(styles, "--plot-color-6")
+    ].filter(Boolean);
+
+    const resolved = {
+      isLight,
+      grid: readCssVar(styles, "--canvas-grid"),
+      axes: readCssVar(styles, "--canvas-axes"),
+      ticks: readCssVar(styles, "--canvas-ticks"),
+      asymptote: readCssVar(styles, "--canvas-asymptote"),
+      accentPoint: readCssVar(styles, "--success"),
+      ground: readCssVar(styles, "--canvas-ground"),
+      fieldStroke: readCssVar(styles, "--canvas-field-stroke"),
+      fieldFill: readCssVar(styles, "--canvas-field-fill"),
+      pointHalo: readCssVar(styles, "--canvas-point-halo"),
+      pointStroke: readCssVar(styles, "--canvas-point-stroke"),
+      pillBg: readCssVar(styles, "--canvas-pill-bg"),
+      pillBgMuted: readCssVar(styles, "--canvas-pill-bg-muted"),
+      pillText: readCssVar(styles, "--canvas-pill-text"),
+      pillTextMuted: readCssVar(styles, "--canvas-pill-text-muted"),
+      gizmoCutout: readCssVar(styles, "--canvas-gizmo-cutout"),
+      defaultPlot: presets[0] || readCssVar(styles, "--primary"),
+      presetPlots: presets
+    };
+
+    if (styles && resolved.grid) {
+      themeColorCache[cacheKey] = resolved;
+    }
+    return resolved;
+  }
+
+  function getPresetColors() {
+    return getThemeColors().presetPlots.slice();
   }
 
   function renderMathTo(el, latex) {
@@ -602,6 +636,7 @@
     formatLatexVal,
     formatCanvasVal,
     getThemeColors,
+    getPresetColors,
     renderMathTo,
     upgradePhiTextNodes,
     setTextWithPhi

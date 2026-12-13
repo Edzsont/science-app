@@ -67,14 +67,9 @@
   const LABELS_POINT_STORAGE_KEY = "mathPhysicsLab.showLabelsAndPoint";
   const GRID_SNAP_STORAGE_KEY = "mathPhysicsLab.snapPointToGrid";
   const COLOR_STORAGE_PREFIX = "mathPhysicsLab.plotColor.";
-  const PRESET_COLORS = [
-    "#2dd4bf", // Estuary Teal
-    "#38bdf8", // Glacier Blue
-    "#4ade80", // Forest Fern
-    "#f59e0b", // Canyon Ochre
-    "#f87171", // Terracotta Coral
-    "#a78bfa"  // Alpine Lupine
-  ];
+  function getPresetColors() {
+    return typeof utils.getPresetColors === "function" ? utils.getPresetColors() : [];
+  }
 
   let activeTopic = null;
   let activeEntry = null;
@@ -1276,9 +1271,10 @@
   }
 
   function getNextTabColor() {
+    const presets = getPresetColors();
     const used = new Set(paramTabs.map(tab => (tab.params.plotColor || "").toLowerCase()));
-    const unused = PRESET_COLORS.find(hex => !used.has(hex.toLowerCase()));
-    return unused || PRESET_COLORS[paramTabs.length % PRESET_COLORS.length];
+    const unused = presets.find(hex => !used.has(hex.toLowerCase()));
+    return unused || presets[paramTabs.length % presets.length] || canvasEngine.DEFAULT_PLOT_COLOR;
   }
 
   function renderParamTabs() {
