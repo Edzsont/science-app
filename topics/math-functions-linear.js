@@ -55,9 +55,13 @@
       syncCoupledParams(p);
     },
     getGenericFormulaLatex(_p, context) {
-      return context && context.formulaStyle === "equation"
-        ? String.raw`y = mx + b`
-        : String.raw`f(x) = mx + b`;
+      const gn = context && context.graphName;
+      if (context && context.formulaStyle === "equation") {
+        const prefix = gn && gn.latexPrefix ? gn.latexPrefix : "";
+        return String.raw`${prefix}y = mx + b`;
+      }
+      const fnCall = gn && gn.latexCall ? gn.latexCall : "f(x)";
+      return String.raw`${fnCall} = mx + b`;
     },
     getFormulaLatex(p, context) {
       const fmt = (n) => {
@@ -65,7 +69,11 @@
         return clean === 0 ? 0 : clean;
       };
       const ltx = (key, opts) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key, opts) : String(fmt(p[key])));
-      const lhs = context && context.formulaStyle === "equation" ? "y" : "f(x)";
+      const gn = context && context.graphName;
+      const isEq = Boolean(context && context.formulaStyle === "equation");
+      const lhs = isEq
+        ? `${gn && gn.latexPrefix ? gn.latexPrefix : ""}y`
+        : (gn && gn.latexCall ? gn.latexCall : "f(x)");
       const m = fmt(p.m);
       const b = fmt(p.b);
       if (m === 0) {
@@ -271,6 +279,41 @@
           tabIndex: options && options.tabIndex,
           view
         });
+      }
+
+      if (options && options.graphName && window.LabCore && window.LabCore.canvas && window.LabCore.canvas.renderGraphNameSign) {
+        let signAnchor = window.LabCore.canvas.findCurveSignAnchor(this, p, width, height, view, {
+          tabIndex: options.tabIndex,
+          trackerX: tx,
+          trackerY: ty
+        });
+        if (!signAnchor && Math.abs(p.m) > 1e-6) {
+          const midPy = height * 0.45;
+          const midY = (cy - midPy) / scale;
+          const midX = (midY - p.b) / p.m;
+          const midPx = cx + midX * scale;
+          if (midPx >= 20 && midPx <= width - 20) {
+            signAnchor = {
+              px: midPx,
+              py: midPy,
+              align: midPx > width * 0.7 ? "left" : "right",
+              valign: "above"
+            };
+          }
+        }
+        if (signAnchor) {
+          window.LabCore.canvas.renderGraphNameSign(ctx, width, height, {
+            px: signAnchor.px,
+            py: signAnchor.py,
+            text: options.graphName.canvasText,
+            color: plotColor,
+            isActive,
+            align: signAnchor.align,
+            valign: signAnchor.valign,
+            anchorRadius: 5,
+            drawLeader: true
+          });
+        }
       }
 
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));

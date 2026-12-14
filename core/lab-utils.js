@@ -613,6 +613,197 @@
     });
   }
 
+  const GRAPH_NAME_SEQUENCES = {
+    function: ["f", "g", "h", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w"],
+    line: ["e", "f", "g", "h", "k", "l", "m", "n", "p", "q", "r", "s", "t"],
+    circle: ["c", "d", "e", "f", "g", "h", "k", "l", "m", "n", "p", "q"],
+    vector: ["a", "b", "c", "d", "e", "f", "g", "h", "k", "l", "m", "n", "p", "q"]
+  };
+
+  const UNICODE_SUBSCRIPT_MAP = {
+    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
+    "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉"
+  };
+
+  function toUnicodeSubscript(digits) {
+    return String(digits || "").replace(/[0-9]/g, ch => UNICODE_SUBSCRIPT_MAP[ch] || ch);
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function escapeLatexText(str) {
+    return String(str || "")
+      .replace(/\\/g, "")
+      .replace(/([{}#$%&_])/g, "\\$1")
+      .replace(/\^/g, "\\^{}")
+      .replace(/~/g, "\\~{}");
+  }
+
+  function getGraphNamingKind(topic, context) {
+    if (!topic) return "function";
+    if (topic.id === "linear-explorer" && context && context.formulaStyle === "equation") {
+      return "line";
+    }
+    if (topic.id === "circle-explorer") return "circle";
+    if (topic.id === "vector-explorer") return "vector";
+    if (topic.animated) return "sim";
+    return "function";
+  }
+
+  function parseMathIdentifier(rawSym) {
+    const trimmed = String(rawSym || "").trim();
+    const subDigits = /^([a-zA-Z\u0370-\u03FF])_?(\d+)$/.exec(trimmed);
+    if (subDigits) {
+      return {
+        display: `${subDigits[1]}${toUnicodeSubscript(subDigits[2])}`,
+        latex: `${subDigits[1]}_{${subDigits[2]}}`,
+        baseKey: `${subDigits[1]}_${subDigits[2]}`
+      };
+    }
+    const subWord = /^([a-zA-Z\u0370-\u03FF])_([a-zA-Z0-9]+)$/.exec(trimmed);
+    if (subWord) {
+      const subDisplay = /^\d+$/.test(subWord[2]) ? toUnicodeSubscript(subWord[2]) : `_${subWord[2]}`;
+      return {
+        display: `${subWord[1]}${subDisplay}`,
+        latex: `${subWord[1]}_{${subWord[2]}}`,
+        baseKey: `${subWord[1]}_${subWord[2]}`
+      };
+    }
+    if (/^[a-zA-Z\u0370-\u03FF]$/.test(trimmed)) {
+      return {
+        display: trimmed,
+        latex: trimmed,
+        baseKey: trimmed
+      };
+    }
+    if (/^[a-zA-Z\u0370-\u03FF][a-zA-Z0-9_']*$/.test(trimmed)) {
+      return {
+        display: trimmed,
+        latex: String.raw`\operatorname{${escapeLatexText(trimmed)}}`,
+        baseKey: trimmed
+      };
+    }
+    return null;
+  }
+
+  function pickNextDefaultSymbol(topic, context, existingTabs) {
+    const kind = getGraphNamingKind(topic, context);
+    const seq = GRAPH_NAME_SEQUENCES[kind];
+    if (!seq) return null;
+    const used = new Set();
+    (Array.isArray(existingTabs) ? existingTabs : []).forEach(tab => {
+      if (!tab) return;
+      if (tab.defaultSymbol) used.add(tab.defaultSymbol);
+      if (tab.customName) {
+        const info = resolveGraphName(topic, context, tab);
+        if (info && info.baseKey) used.add(info.baseKey);
+      }
+    });
+    const unused = seq.find(sym => !used.has(sym));
+    if (unused) return unused;
+    const prefix = seq[0];
+    let n = 1;
+    while (used.has(`${prefix}_${n}`)) n++;
+    return `${prefix}_${n}`;
+  }
+
+  function resolveGraphName(topic, context, tab) {
+    const kind = getGraphNamingKind(topic, context);
+    const seq = GRAPH_NAME_SEQUENCES[kind];
+    const isCustom = Boolean(tab && typeof tab.customName === "string" && tab.customName.trim());
+    const rawCustom = isCustom ? tab.customName.trim() : "";
+
+    if (kind === "sim") {
+      const n = tab && tab.id !== undefined ? tab.id : 1;
+      const defaultText = t("ui.simTabLabel", { n });
+      const labelText = isCustom ? rawCustom : defaultText;
+      return {
+        kind,
+        isVector: false,
+        isCustom,
+        baseKey: labelText,
+        displaySymbol: labelText,
+        tabText: labelText,
+        canvasText: labelText,
+        latexSymbol: String.raw`\text{${escapeLatexText(labelText)}}`,
+        latexCall: String.raw`\text{${escapeLatexText(labelText)}}`,
+        latexPrefix: String.raw`\text{${escapeLatexText(labelText)}}:\; `,
+        latexVector: String.raw`\text{${escapeLatexText(labelText)}}`,
+        htmlName: escapeHtml(labelText)
+      };
+    }
+
+    const defaultSym = (tab && tab.defaultSymbol) || (seq ? seq[0] : "f");
+    const rawInput = isCustom ? rawCustom : defaultSym;
+
+    if (kind === "function") {
+      const callMatch = /^([a-zA-Z\u0370-\u03FF][a-zA-Z0-9_']*)\s*\(\s*([a-zA-Z\u0370-\u03FF][a-zA-Z0-9_']*)\s*\)$/.exec(rawInput);
+      const symCandidate = callMatch ? callMatch[1] : rawInput;
+      const argVar = callMatch ? callMatch[2] : "x";
+      const parsed = parseMathIdentifier(symCandidate);
+      if (parsed) {
+        const callText = `${parsed.display}(${argVar})`;
+        return {
+          kind,
+          isVector: false,
+          isCustom,
+          baseKey: parsed.baseKey,
+          displaySymbol: parsed.display,
+          tabText: callText,
+          canvasText: callText,
+          latexSymbol: parsed.latex,
+          latexCall: `${parsed.latex}(${argVar})`,
+          latexPrefix: `${parsed.latex}(${argVar})`,
+          latexVector: parsed.latex,
+          htmlName: escapeHtml(callText)
+        };
+      }
+      const safeText = rawInput;
+      return {
+        kind,
+        isVector: false,
+        isCustom,
+        baseKey: safeText,
+        displaySymbol: safeText,
+        tabText: safeText,
+        canvasText: safeText,
+        latexSymbol: String.raw`\text{${escapeLatexText(safeText)}}`,
+        latexCall: String.raw`\text{${escapeLatexText(safeText)}}(x)`,
+        latexPrefix: String.raw`\text{${escapeLatexText(safeText)}}(x)`,
+        latexVector: String.raw`\text{${escapeLatexText(safeText)}}`,
+        htmlName: escapeHtml(safeText)
+      };
+    }
+
+    const parsed = parseMathIdentifier(rawInput);
+    const disp = parsed ? parsed.display : rawInput;
+    const latexSym = parsed ? parsed.latex : String.raw`\text{${escapeLatexText(rawInput)}}`;
+    const isVector = kind === "vector";
+    const latexVector = isVector ? String.raw`\underline{${latexSym}}` : latexSym;
+    return {
+      kind,
+      isVector,
+      isCustom,
+      baseKey: parsed ? parsed.baseKey : rawInput,
+      displaySymbol: disp,
+      tabText: disp,
+      canvasText: disp,
+      latexSymbol: latexSym,
+      latexCall: latexSym,
+      latexPrefix: isVector ? latexVector : String.raw`${latexSym}:\; `,
+      latexVector,
+      htmlName: isVector
+        ? `<span class="vector-name">${escapeHtml(disp)}</span>`
+        : escapeHtml(disp)
+    };
+  }
+
   window.getLabThemeColors = getThemeColors;
   window.formatLabFixed = formatFixed;
   window.formatLabNum = fmt;
@@ -620,6 +811,8 @@
   window.formatLabLiveVal = formatLiveVal;
   window.formatLabCanvasVal = formatCanvasVal;
   window.getLabParamFraction = getParamFraction;
+  window.getLabGraphNamingKind = getGraphNamingKind;
+  window.resolveLabGraphName = resolveGraphName;
 
   window.LabCore.utils = {
     t,
@@ -641,6 +834,9 @@
     getPresetColors,
     renderMathTo,
     upgradePhiTextNodes,
-    setTextWithPhi
+    setTextWithPhi,
+    getGraphNamingKind,
+    pickNextDefaultSymbol,
+    resolveGraphName
   };
 })();

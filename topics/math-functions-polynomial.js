@@ -16,18 +16,20 @@ window.registerTopic({
     const rounded = Math.round(Number(p.n));
     p.n = Number.isFinite(rounded) ? Math.max(1, Math.min(12, rounded)) : 3;
   },
-  getGenericFormulaLatex(p) {
+  getGenericFormulaLatex(p, context) {
+    const fnCall = context && context.graphName && context.graphName.latexCall ? context.graphName.latexCall : "f(x)";
     const n = Math.max(1, Math.round(p && p.n ? p.n : 3));
     return n === 1
-      ? String.raw`f(x) = a(x + b) + c`
-      : String.raw`f(x) = a(x + b)^{${n}} + c`;
+      ? String.raw`${fnCall} = a(x + b) + c`
+      : String.raw`${fnCall} = a(x + b)^{${n}} + c`;
   },
-  getFormulaLatex(p) {
+  getFormulaLatex(p, context) {
     const fmt = (val) => {
       const clean = Number(Number(val).toPrecision(8));
       return clean === 0 ? 0 : clean;
     };
     const ltx = (key, opts) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key, opts) : String(fmt(p[key])));
+    const fnCall = context && context.graphName && context.graphName.latexCall ? context.graphName.latexCall : "f(x)";
     const n = Math.max(1, Math.round(p.n));
     const a = fmt(p.a);
     const b = fmt(p.b);
@@ -39,7 +41,7 @@ window.registerTopic({
       ? (n === 1 ? "x" : `x${expSuffix}`)
       : `(x ${b >= 0 ? "+" : "-"} ${ltx("b", { abs: true })})${expSuffix}`;
     const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${ltx("c", { abs: true })}`;
-    return String.raw`f(x) = ${coeffA}${baseTerm}${outer}`;
+    return String.raw`${fnCall} = ${coeffA}${baseTerm}${outer}`;
   },
   getLiveValuesHTML(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
@@ -216,6 +218,27 @@ window.registerTopic({
         tabIndex: options && options.tabIndex,
         view
       });
+    }
+
+    if (options && options.graphName && window.LabCore && window.LabCore.canvas && window.LabCore.canvas.renderGraphNameSign) {
+      const signAnchor = window.LabCore.canvas.findCurveSignAnchor(this, p, width, height, view, {
+        tabIndex: options.tabIndex,
+        trackerX: tx,
+        trackerY: ty
+      });
+      if (signAnchor) {
+        window.LabCore.canvas.renderGraphNameSign(ctx, width, height, {
+          px: signAnchor.px,
+          py: signAnchor.py,
+          text: options.graphName.canvasText,
+          color: plotColor,
+          isActive,
+          align: signAnchor.align,
+          valign: signAnchor.valign,
+          anchorRadius: 5,
+          drawLeader: true
+        });
+      }
     }
 
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));

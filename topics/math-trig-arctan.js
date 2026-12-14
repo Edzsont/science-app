@@ -6,18 +6,18 @@
     categoryKey: "trigonometry",
     category: "Mathematics • Trigonometry",
     title: "Arctangent (arctan)",
-    description: "Explore y = A·arctan(ωx + φ) + c (or 2πfx + φ) with bounded range and horizontal asymptotes.",
+    description: "Explore f(x) = A·arctan(ωx + φ) + c (or 2πfx + φ) with bounded range and horizontal asymptotes.",
     animated: false,
     axisUnits: { y: "pi" },
     sliders: T.makeTrigSliders("A_stretch"),
     onParamChange(p) {
       T.syncFreqMode(p);
     },
-    getGenericFormulaLatex(p) {
-      return T.getGenericWaveLatex(String.raw`\arctan`, p);
+    getGenericFormulaLatex(p, context) {
+      return T.getGenericWaveLatex(String.raw`\arctan`, p, context);
     },
-    getFormulaLatex(p) {
-      return T.formatWaveLatex(String.raw`\arctan`, p);
+    getFormulaLatex(p, context) {
+      return T.formatWaveLatex(String.raw`\arctan`, p, context);
     },
     getLiveValuesHTML(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
@@ -138,6 +138,8 @@
           view
         });
       }
+
+      T.renderWaveNameSign(this, ctx, width, height, p, options, tx, ty, plotColor);
 
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
       return window.t("math.pointReadout", { x: fix(tx), y: fix(ty) });

@@ -311,8 +311,20 @@
         { minSpan: 10 }
       );
     },
-    getFormulaLatex(p) {
+    getGenericFormulaLatex(_p, context) {
+      const vName = context && context.graphName && context.graphName.latexVector
+        ? context.graphName.latexVector
+        : String.raw`\underline{a}`;
+      return [
+        String.raw`${vName} = \begin{pmatrix} v_x \\ v_y \end{pmatrix}`,
+        String.raw`|${vName}| = \sqrt{v_x^2 + v_y^2}, \quad \varphi = \operatorname{atan2}(v_y, v_x)`
+      ].join("\n");
+    },
+    getFormulaLatex(p, context) {
       const v = getVectorMetrics(p);
+      const vName = context && context.graphName && context.graphName.latexVector
+        ? context.graphName.latexVector
+        : String.raw`\underline{a}`;
       const vxLatex = window.formatLabLatexVal ? window.formatLabLatexVal(p, "vx") : String(fmtClean(v.vx));
       const vyLatex = window.formatLabLatexVal ? window.formatLabLatexVal(p, "vy") : String(fmtClean(v.vy));
       const magStr = window.getLabParamFraction && window.getLabParamFraction(p, "mag") && window.formatLabLatexVal
@@ -320,14 +332,17 @@
         : fixNum(v.mag, 2);
       const hasOriginOffset = Math.abs(v.x0) > 1e-9 || Math.abs(v.y0) > 1e-9;
       if (!hasOriginOffset) {
-        return String.raw`\vec{v} = (${vxLatex};\; ${vyLatex}), \quad |\vec{v}| = ${magStr}`;
+        return String.raw`${vName} = (${vxLatex};\; ${vyLatex}), \quad |${vName}| = ${magStr}`;
       }
       const x0Latex = window.formatLabLatexVal ? window.formatLabLatexVal(p, "x0") : String(fmtClean(v.x0));
       const y0Latex = window.formatLabLatexVal ? window.formatLabLatexVal(p, "y0") : String(fmtClean(v.y0));
-      return String.raw`\vec{v} = (${vxLatex};\; ${vyLatex}), \quad |\vec{v}| = ${magStr}, \quad P_0 = (${x0Latex};\; ${y0Latex})`;
+      return String.raw`${vName} = (${vxLatex};\; ${vyLatex}), \quad |${vName}| = ${magStr}, \quad P_0 = (${x0Latex};\; ${y0Latex})`;
     },
     getLiveValuesHTML(p, _simState, context) {
       const v = getVectorMetrics(p);
+      const vHtml = context && context.graphName && context.graphName.htmlName
+        ? context.graphName.htmlName
+        : '<span class="vector-name">a</span>';
       const vxLive = window.formatLabLiveVal ? window.formatLabLiveVal(p, "vx", 2) : fixNum(v.vx);
       const vyLive = window.formatLabLiveVal ? window.formatLabLiveVal(p, "vy", 2) : fixNum(v.vy);
       const x0Live = window.formatLabLiveVal ? window.formatLabLiveVal(p, "x0", 2) : fixNum(v.x0);
@@ -355,10 +370,10 @@
           })
         : window.t("math.vectorZeroUnit");
       const lines = [
-        window.t("math.vectorComponents", { vx: vxLive, vy: vyLive }),
+        window.t("math.vectorComponents", { name: vHtml, vx: vxLive, vy: vyLive }),
         window.t("math.vectorStart", { x: x0Live, y: y0Live }),
         window.t("math.vectorEnd", { x: endXLive, y: endYLive }),
-        window.t("math.vectorMagnitude", { mag: magLive }),
+        window.t("math.vectorMagnitude", { name: vHtml, mag: magLive }),
         window.t("math.vectorAngle", { deg: degLive, rad: fixNum(v.rad, 3) }),
         unitLine
       ];
@@ -913,14 +928,14 @@
                 height,
                 cStartPx,
                 cStartPy,
-                ["Σv = (0; 0)"],
+                ["Σ = (0; 0)"],
                 sumColor,
                 { align: "center", valign: "below", anchorRadius: 10 }
               );
             } else {
               const sumTokens = cLenPx >= 85
-                ? ["Σv = (", fixNum(chain.sumVx), "; ", fixNum(chain.sumVy), ") | |Σv| = ", fixNum(chain.sumMag)]
-                : ["Σv = (", fixNum(chain.sumVx), "; ", fixNum(chain.sumVy), ")"];
+                ? ["Σ = (", fixNum(chain.sumVx), "; ", fixNum(chain.sumVy), ") | |Σ| = ", fixNum(chain.sumMag)]
+                : ["Σ = (", fixNum(chain.sumVx), "; ", fixNum(chain.sumVy), ")"];
               drawVectorBadge(
                 ctx,
                 width,
@@ -935,6 +950,8 @@
           }
         }
       }
+
+      const vCanvas = (options && options.graphName && options.graphName.canvasText) || "a";
 
       // Magnitude midpoint badge, shifted origin P0 badge & active tip local coordinates pill
       if (isActive) {
@@ -963,7 +980,7 @@
             height,
             (startPx + tipPx) / 2,
             (startPy + tipPy) / 2,
-            ["|v| = ", magTok],
+            ["|", { text: vCanvas, underline: true }, "| = ", magTok],
             plotColor,
             { align: "left", valign: "above", anchorRadius: 5 }
           );
@@ -977,7 +994,7 @@
             y: v.endY,
             displayX: v.vx,
             displayY: v.vy,
-            prefix: hasOriginOffset ? "v = " : "",
+            prefixTokens: hasOriginOffset ? [{ text: vCanvas, underline: true }, " = "] : null,
             xFraction: vxFrac,
             yFraction: vyFrac,
             color: plotColor,
@@ -991,8 +1008,29 @@
         }
       }
 
+      // Always-visible color-matched underlined vector sign near shaft/tip
+      if (options && options.graphName && canvasEngine && typeof canvasEngine.renderGraphNameSign === "function") {
+        const signPx = lenPx > 8 ? (startPx + tipPx) / 2 : tipPx;
+        const signPy = lenPx > 8 ? (startPy + tipPy) / 2 : tipPy;
+        const normX = lenPx > 1 ? -(tipPy - startPy) / lenPx : 0;
+        const normY = lenPx > 1 ? (tipPx - startPx) / lenPx : -1;
+        canvasEngine.renderGraphNameSign(ctx, width, height, {
+          px: signPx,
+          py: signPy,
+          text: vCanvas,
+          color: plotColor,
+          isActive,
+          isVector: true,
+          align: normX > 0.35 ? "right" : normX < -0.35 ? "left" : "center",
+          valign: normY > 0.35 ? "below" : "above",
+          anchorRadius: 5,
+          drawLeader: true
+        });
+      }
+
       if (hasOriginOffset) {
         return window.t("math.vectorOverlayWithStart", {
+          name: vCanvas,
           vx: fixNum(v.vx),
           vy: fixNum(v.vy),
           x0: fixNum(v.x0),
@@ -1002,6 +1040,7 @@
         });
       }
       return window.t("math.vectorOverlay", {
+        name: vCanvas,
         vx: fixNum(v.vx),
         vy: fixNum(v.vy),
         mag: fixNum(v.mag),

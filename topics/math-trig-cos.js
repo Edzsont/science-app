@@ -6,18 +6,18 @@
     categoryKey: "trigonometry",
     category: "Mathematics • Trigonometry",
     title: "Cosine (cos)",
-    description: "Explore y = A·cos(ωx + φ) + c (or 2πfx + φ) with amplitude A, frequency mode ω / f, phase φ, and vertical shift c.",
+    description: "Explore f(x) = A·cos(ωx + φ) + c (or 2πfx + φ) with amplitude A, frequency mode ω / f, phase φ, and vertical shift c.",
     animated: false,
     axisUnits: { x: "pi" },
     sliders: T.makeTrigSliders("A_amp"),
     onParamChange(p) {
       T.syncFreqMode(p);
     },
-    getGenericFormulaLatex(p) {
-      return T.getGenericWaveLatex(String.raw`\cos`, p);
+    getGenericFormulaLatex(p, context) {
+      return T.getGenericWaveLatex(String.raw`\cos`, p, context);
     },
-    getFormulaLatex(p) {
-      return T.formatWaveLatex(String.raw`\cos`, p);
+    getFormulaLatex(p, context) {
+      return T.formatWaveLatex(String.raw`\cos`, p, context);
     },
     getLiveValuesHTML(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
@@ -136,6 +136,8 @@
           view
         });
       }
+
+      T.renderWaveNameSign(this, ctx, width, height, p, options, tx, ty, plotColor);
 
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
       return window.t("math.pointReadout", { x: fix(tx), y: fix(ty) });

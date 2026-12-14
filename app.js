@@ -11,7 +11,10 @@
     clearAllParamFractions,
     renderMathTo,
     setTextWithPhi,
-    upgradePhiTextNodes
+    upgradePhiTextNodes,
+    getGraphNamingKind,
+    pickNextDefaultSymbol,
+    resolveGraphName
   } = utils;
 
   const canvas = document.getElementById("labCanvas");
@@ -76,6 +79,7 @@
   let navEntries = [];
   let paramTabs = [];
   let activeTabIndex = 0;
+  let editingTabIndex = -1;
   let nextTabNumber = 1;
   let params = {};
   let committedSimParams = {};
@@ -374,11 +378,23 @@
     return slider.label || "";
   }
 
+  function getTabNameInfo(tab, topic, context) {
+    const tTopic = topic || activeTopic;
+    const tCtx = context !== undefined ? context : getActiveContext();
+    return resolveGraphName(tTopic, tCtx, tab);
+  }
+
+  function getContextWithTab(tab) {
+    const baseCtx = getActiveContext() || {};
+    const targetTab = tab || paramTabs[activeTabIndex];
+    return {
+      ...baseCtx,
+      graphName: getTabNameInfo(targetTab, activeTopic, baseCtx)
+    };
+  }
+
   function getTabLabel(tab) {
-    const n = tab && tab.id !== undefined ? tab.id : 1;
-    return activeTopic && activeTopic.animated
-      ? t("ui.simTabLabel", { n })
-      : t("ui.graphTabLabel", { n });
+    return getTabNameInfo(tab).tabText;
   }
 
   function updateCanvasHudAvoidRects() {
@@ -490,7 +506,7 @@
       genericFormulaDisplay.style.display = "none";
       return;
     }
-    const latex = getGenericFormulaLatex(activeTopic, params, getActiveContext());
+    const latex = getGenericFormulaLatex(activeTopic, params, getContextWithTab());
     genericFormulaDisplay.style.display = latex ? "" : "none";
     renderMathTo(genericFormulaDisplay, latex);
   }
@@ -1300,32 +1316,106 @@
     if (!multiEnabled) return;
 
     paramTabs.forEach((tab, idx) => {
+      const isActive = idx === activeTabIndex;
       const tabEl = document.createElement("div");
-      tabEl.className = "param-tab" + (idx === activeTabIndex ? " active" : "");
+      tabEl.className = "param-tab" + (isActive ? " active" : "");
 
-      const selectBtn = document.createElement("button");
-      selectBtn.type = "button";
-      selectBtn.className = "param-tab-select";
-      selectBtn.setAttribute("role", "tab");
-      selectBtn.setAttribute("aria-selected", String(idx === activeTabIndex));
+      const nameInfo = getTabNameInfo(tab);
+      const tabLabel = nameInfo.tabText;
 
-      const dot = document.createElement("span");
-      dot.className = "param-tab-dot";
-      dot.style.backgroundColor = tab.params.plotColor || canvasEngine.DEFAULT_PLOT_COLOR;
+      if (editingTabIndex === idx) {
+        const selectEl = document.createElement("div");
+        selectEl.className = "param-tab-select";
 
-      const tabLabel = getTabLabel(tab);
-      const label = document.createElement("span");
-      label.textContent = tabLabel;
+        const dot = document.createElement("span");
+        dot.className = "param-tab-dot";
+        dot.style.backgroundColor = tab.params.plotColor || canvasEngine.DEFAULT_PLOT_COLOR;
 
-      selectBtn.appendChild(dot);
-      selectBtn.appendChild(label);
-      selectBtn.addEventListener("click", () => {
-        if (idx !== activeTabIndex) {
-          switchParamTab(idx);
+        const inputEl = document.createElement("input");
+        inputEl.type = "text";
+        inputEl.className = "param-tab-rename-input";
+        inputEl.maxLength = 24;
+        inputEl.value = tab.customName ? tab.customName : tabLabel;
+        inputEl.setAttribute("aria-label", t("ui.renameTabAria", { label: tabLabel }));
+
+        let finished = false;
+        const commitRename = () => {
+          if (finished) return;
+          finished = true;
+          const trimmed = inputEl.value.trim();
+          const defaultInfo = getTabNameInfo({ ...tab, customName: "" });
+          if (!trimmed || trimmed === defaultInfo.tabText || (!tab.customName && trimmed === tabLabel)) {
+            tab.customName = "";
+          } else {
+            tab.customName = trimmed;
+          }
+          editingTabIndex = -1;
+          renderParamTabs();
+          updateFormulaAndReadout();
+          requestRender();
+        };
+        const cancelRename = () => {
+          if (finished) return;
+          finished = true;
+          editingTabIndex = -1;
+          renderParamTabs();
+        };
+
+        inputEl.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            commitRename();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            cancelRename();
+          }
+        });
+        inputEl.addEventListener("blur", commitRename);
+        inputEl.addEventListener("click", (e) => e.stopPropagation());
+
+        selectEl.appendChild(dot);
+        selectEl.appendChild(inputEl);
+        tabEl.appendChild(selectEl);
+
+        requestAnimationFrame(() => {
+          if (inputEl.isConnected) {
+            inputEl.focus();
+            inputEl.select();
+          }
+        });
+      } else {
+        const selectBtn = document.createElement("button");
+        selectBtn.type = "button";
+        selectBtn.className = "param-tab-select";
+        selectBtn.setAttribute("role", "tab");
+        selectBtn.setAttribute("aria-selected", String(isActive));
+
+        const dot = document.createElement("span");
+        dot.className = "param-tab-dot";
+        dot.style.backgroundColor = tab.params.plotColor || canvasEngine.DEFAULT_PLOT_COLOR;
+
+        const label = document.createElement("span");
+        label.className = "param-tab-label" + (nameInfo.isVector ? " vector-name" : "");
+        label.textContent = tabLabel;
+        if (isActive) {
+          label.title = t("ui.renameTabTitle", { label: tabLabel });
         }
-      });
 
-      tabEl.appendChild(selectBtn);
+        selectBtn.appendChild(dot);
+        selectBtn.appendChild(label);
+        selectBtn.addEventListener("click", () => {
+          if (idx !== activeTabIndex) {
+            switchParamTab(idx);
+          } else {
+            editingTabIndex = idx;
+            renderParamTabs();
+          }
+        });
+
+        tabEl.appendChild(selectBtn);
+      }
 
       if (paramTabs.length > 1) {
         const closeBtn = document.createElement("button");
@@ -1406,6 +1496,7 @@
 
   function switchParamTab(tabIdx) {
     if (tabIdx < 0 || tabIdx >= paramTabs.length) return;
+    editingTabIndex = -1;
     if (pointEditorCtrl.isOpen() && pointEditorCtrl.getTabIndex() !== tabIdx) {
       pointEditorCtrl.close();
     }
@@ -1432,6 +1523,7 @@
 
   function removeParamTab(tabIdx) {
     if (paramTabs.length <= 1) return;
+    editingTabIndex = -1;
     pointEditorCtrl.close();
     draggingTabIndex = -1;
     draggingHandleId = null;
@@ -1557,8 +1649,11 @@
       const num = nextTabNumber++;
       const nextColor = getNextTabColor();
       const tabParams = createDefaultParams(activeTopic, nextColor);
+      const tabCtx = getActiveContext();
       paramTabs.push({
         id: num,
+        defaultSymbol: pickNextDefaultSymbol(activeTopic, tabCtx, paramTabs),
+        customName: "",
         params: tabParams,
         committedParams: cloneParams(tabParams),
         hasPendingCommit: false,
@@ -2221,7 +2316,6 @@
     const activeLang = window.LabI18n ? window.LabI18n.getLanguage() : "en";
     const getEntryParams = tab => (activeTopic.animated ? (tab.committedParams || tab.params) : tab.params);
 
-    const activeCtx = getActiveContext();
     const renderKey = [
       activeLang,
       activeEntry ? activeEntry.entryId : activeTopic.id,
@@ -2230,7 +2324,8 @@
       Boolean(window.katex),
       ...entries.map(tab => {
         const ep = getEntryParams(tab);
-        return `${tab.id}:${ep.plotColor || ""}:${activeTopic.getFormulaLatex(ep, activeCtx)}`;
+        const tabCtx = getContextWithTab(tab);
+        return `${tab.id}:${tabCtx.graphName.tabText}:${tabCtx.graphName.isVector}:${tabCtx.graphName.isCustom}:${ep.plotColor || ""}:${activeTopic.getFormulaLatex(ep, tabCtx)}`;
       })
     ].join("|");
 
@@ -2240,6 +2335,7 @@
 
     entries.forEach((tab, idx) => {
       const ep = getEntryParams(tab);
+      const tabCtx = getContextWithTab(tab);
       const badge = document.createElement("div");
       const isActive = idx === activeTabIndex;
       badge.className = "canvas-formula-badge" + (isActive ? " active" : "") + (multi ? " clickable" : "");
@@ -2250,10 +2346,12 @@
       badge.appendChild(dot);
 
       if (multi) {
-        const tag = document.createElement("span");
-        tag.className = "canvas-formula-tag";
-        tag.textContent = getTabLabel(tab);
-        badge.appendChild(tag);
+        if (tabCtx.graphName.kind === "sim") {
+          const tag = document.createElement("span");
+          tag.className = "canvas-formula-tag";
+          tag.textContent = tabCtx.graphName.tabText;
+          badge.appendChild(tag);
+        }
 
         badge.addEventListener("click", () => {
           if (idx !== activeTabIndex) {
@@ -2264,7 +2362,7 @@
 
       const mathEl = document.createElement("span");
       mathEl.className = "canvas-formula-math";
-      renderMathTo(mathEl, activeTopic.getFormulaLatex(ep, activeCtx));
+      renderMathTo(mathEl, activeTopic.getFormulaLatex(ep, tabCtx));
       badge.appendChild(mathEl);
 
       canvasFormulaOverlay.appendChild(badge);
@@ -2282,7 +2380,7 @@
       ? ((activeTab && activeTab.simState) || simState)
       : simState;
     const liveCtx = {
-      ...getActiveContext(),
+      ...getContextWithTab(activeTab),
       allTabParams: paramTabs.map(t => t.params),
       activeTabIndex
     };
@@ -2299,7 +2397,7 @@
   function updateFormulaAndReadout() {
     if (!activeTopic) return;
     renderGenericFormula();
-    renderMath(activeTopic.getFormulaLatex(params, getActiveContext()));
+    renderMath(activeTopic.getFormulaLatex(params, getContextWithTab()));
     updateLiveValuesOnly();
     renderCanvasFormulas();
   }
@@ -2351,6 +2449,7 @@
 
   function selectEntry(entry) {
     if (!entry || !entry.topic) return;
+    editingTabIndex = -1;
     pointEditorCtrl.close();
     activeTouches.clear();
     panMode = null;
@@ -2404,9 +2503,12 @@
     const firstNum = nextTabNumber++;
     const initialParams = createDefaultParams(activeTopic, getSavedPlotColor(activeTopic));
     const initialCommitted = cloneParams(initialParams);
+    const firstCtx = getActiveContext();
     paramTabs = [
       {
         id: firstNum,
+        defaultSymbol: pickNextDefaultSymbol(activeTopic, firstCtx, []),
+        customName: "",
         params: initialParams,
         committedParams: initialCommitted,
         hasPendingCommit: false,
@@ -4060,7 +4162,8 @@
             drawGround: idx === firstInactiveIdx,
             showMarkers: false,
             showObjectLabel: false,
-            tabIndex: idx
+            tabIndex: idx,
+            graphName: getTabNameInfo(tab)
           });
         }
       });
@@ -4084,7 +4187,8 @@
           isHovered: activeTabIndex === hoveredTabIndex,
           isDragging: draggingSimTime && activeTabIndex === draggingTabIndex,
           isLabelHovered: activeTabIndex === hoveredLabelTabIndex,
-          tabIndex: activeTabIndex
+          tabIndex: activeTabIndex,
+          graphName: activeTab ? getTabNameInfo(activeTab) : null
         }
       );
 
@@ -4144,7 +4248,8 @@
             hideLabel: pointEditorCtrl.isOpen() && pointEditorCtrl.getTabIndex() === idx,
             tabIndex: idx,
             allTabParams,
-            activeTabIndex
+            activeTabIndex,
+            graphName: getTabNameInfo(tab)
           });
         }
       });
@@ -4168,7 +4273,8 @@
           hideLabel: pointEditorCtrl.isOpen() && pointEditorCtrl.getTabIndex() === activeTabIndex,
           tabIndex: activeTabIndex,
           allTabParams,
-          activeTabIndex
+          activeTabIndex,
+          graphName: activeTab ? getTabNameInfo(activeTab) : null
         }
       );
       if (activeTopic.hideCanvasLegend) {
@@ -4216,7 +4322,8 @@
       const readoutText = activeTopic.render(ctx, width, height, simParams, simState, {
         previewParams: params,
         view: viewState,
-        playbackSpeed: simPlaybackSpeed
+        playbackSpeed: simPlaybackSpeed,
+        graphName: paramTabs[0] ? getTabNameInfo(paramTabs[0]) : null
       });
       if (showTransformGizmo && supportsTransformGizmo(activeTopic)) {
         gizmoModule.render(ctx, width, height, activeTopic, params, viewState, {
@@ -4412,6 +4519,11 @@
     }
 
     if (e.key === "Escape") {
+      if (editingTabIndex !== -1) {
+        editingTabIndex = -1;
+        renderParamTabs();
+        return;
+      }
       if (pointEditorCtrl.isOpen()) {
         pointEditorCtrl.close();
         return;
@@ -4559,7 +4671,7 @@
     window.addEventListener("load", () => {
       renderGenericFormula();
       if (activeTopic) {
-        renderMath(activeTopic.getFormulaLatex(params, getActiveContext()));
+        renderMath(activeTopic.getFormulaLatex(params, getContextWithTab()));
         renderCanvasFormulas();
       }
     });

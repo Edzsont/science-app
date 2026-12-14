@@ -16,18 +16,18 @@
     categoryKey: "trigonometry",
     category: "Mathematics • Trigonometry",
     title: "Arcsine (arcsin)",
-    description: "Explore y = A·arcsin(ωx + φ) + c (or 2πfx + φ) with bounded domain, range, and inverse point solving.",
+    description: "Explore f(x) = A·arcsin(ωx + φ) + c (or 2πfx + φ) with bounded domain, range, and inverse point solving.",
     animated: false,
     axisUnits: { y: "pi" },
     sliders: T.makeTrigSliders("A_stretch"),
     onParamChange(p) {
       T.syncFreqMode(p);
     },
-    getGenericFormulaLatex(p) {
-      return T.getGenericWaveLatex(String.raw`\arcsin`, p);
+    getGenericFormulaLatex(p, context) {
+      return T.getGenericWaveLatex(String.raw`\arcsin`, p, context);
     },
-    getFormulaLatex(p) {
-      return T.formatWaveLatex(String.raw`\arcsin`, p);
+    getFormulaLatex(p, context) {
+      return T.formatWaveLatex(String.raw`\arcsin`, p, context);
     },
     getLiveValuesHTML(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
@@ -173,6 +173,11 @@
           tabIndex: options && options.tabIndex,
           view
         });
+      }
+
+      if (!dom.empty) {
+        const fallbackX = dom.bounded ? (dom.min + dom.max) / 2 : tx;
+        T.renderWaveNameSign(this, ctx, width, height, p, options, tx, ty, plotColor, fallbackX);
       }
 
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));

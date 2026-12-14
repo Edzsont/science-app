@@ -347,6 +347,14 @@
         if (typeof tok === "object") {
           if (tok.isFraction) {
             out.push(tok);
+          } else if (tok.text !== undefined) {
+            const txt = String(tok.text);
+            if (txt) {
+              out.push({
+                text: txt,
+                underline: Boolean(tok.underline)
+              });
+            }
           } else if (tok.inline !== undefined) {
             out.push(String(tok.inline));
           }
@@ -357,7 +365,12 @@
       return out;
     }
     if (input && typeof input === "object") {
-      return input.isFraction ? [input] : [String(input.inline || "")];
+      if (input.isFraction) return [input];
+      if (input.text !== undefined) {
+        const txt = String(input.text);
+        return txt ? [{ text: txt, underline: Boolean(input.underline) }] : [];
+      }
+      return [String(input.inline || "")];
     }
     return [String(input === undefined || input === null ? "" : input)];
   }
@@ -387,6 +400,8 @@
         const denW = ctx.measureText(tok.denText).width;
         const fracColW = Math.ceil(Math.max(numW, denW)) + 4;
         totalW += signW + fracColW;
+      } else if (tok && typeof tok === "object" && tok.text !== undefined) {
+        totalW += measureRichBadgeText(ctx, String(tok.text), bFont);
       } else {
         totalW += measureRichBadgeText(ctx, String(tok), bFont);
       }
@@ -435,6 +450,23 @@
         ctx.globalAlpha = 1;
 
         curX += fracColW;
+      } else if (tok && typeof tok === "object" && tok.text !== undefined) {
+        const str = String(tok.text);
+        const w = measureRichBadgeText(ctx, str, bFont);
+        ctx.fillStyle = textColor;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        fillRichBadgeText(ctx, str, curX, midY + 0.5, bFont);
+        if (tok.underline && w > 0) {
+          const lineY = Math.floor(midY + 6.5) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(curX, lineY);
+          ctx.lineTo(curX + w, lineY);
+          ctx.strokeStyle = textColor;
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+        }
+        curX += w;
       } else {
         const str = String(tok);
         ctx.fillStyle = textColor;
@@ -1327,10 +1359,13 @@
     const dispY = Number.isFinite(opts.displayY) ? opts.displayY : opts.y;
     const xTok = opts.xFraction || (tabFrac && tabFrac.x) || formatPointNumber(dispX, zoom);
     const yTok = opts.yFraction || (tabFrac && tabFrac.y) || formatPointNumber(dispY, zoom);
-    const prefix = opts.prefix ? String(opts.prefix) : "";
-    const tokens = unitSuffix
-      ? (prefix ? [prefix, "(", xTok, unitSuffix, "; ", yTok, unitSuffix, ")"] : ["(", xTok, unitSuffix, "; ", yTok, unitSuffix, ")"])
-      : (prefix ? [prefix, "(", xTok, "; ", yTok, ")"] : ["(", xTok, "; ", yTok, ")"]);
+    const prefixTokens = Array.isArray(opts.prefixTokens)
+      ? opts.prefixTokens
+      : (opts.prefix ? [String(opts.prefix)] : []);
+    const coordTokens = unitSuffix
+      ? ["(", xTok, unitSuffix, "; ", yTok, unitSuffix, ")"]
+      : ["(", xTok, "; ", yTok, ")"];
+    const tokens = prefixTokens.length > 0 ? [...prefixTokens, ...coordTokens] : coordTokens;
     const isStacked = hasStackedFractionToken(tokens);
     const baseFont = "600 12px monospace";
     const fracFont = "600 10.5px monospace";
@@ -1389,10 +1424,191 @@
     ctx.restore();
   }
 
+  // Always-visible color-matched graph name sign near a curve, shape, or vector
+  function renderGraphNameSign(ctx, width, height, opts) {
+    if (!opts || !opts.text || !Number.isFinite(opts.px) || !Number.isFinite(opts.py)) return;
+    if (opts.px < -36 || opts.px > width + 36 || opts.py < -36 || opts.py > height + 36) return;
+
+    const rawText = String(opts.text).trim();
+    if (!rawText) return;
+    const displayText = rawText.length > 16 ? `${rawText.slice(0, 15)}…` : rawText;
+
+    const tc = getThemeColors();
+    const color = opts.color || getDefaultPlotColor();
+    const isActive = opts.isActive !== false;
+    const isVector = Boolean(opts.isVector);
+    const isShortSymbol = rawText.length <= 6 && !/\s/.test(rawText);
+    const font = isShortSymbol
+      ? '700 italic 13px "KaTeX_Main", "Times New Roman", Georgia, serif'
+      : '700 12px "Inter", system-ui, -apple-system, sans-serif';
+
+    ctx.save();
+    ctx.font = font;
+    const textW = ctx.measureText(displayText).width;
+    const padX = isShortSymbol ? 7 : 8;
+    const boxW = Math.max(22, Math.ceil(textW + padX * 2));
+    const boxH = isVector ? 22 : 20;
+
+    const placed = placeNonOverlappingLabelBox(width, height, opts.px, opts.py, boxW, boxH, {
+      align: opts.align || "right",
+      valign: opts.valign || "above",
+      anchorRadius: opts.anchorRadius !== undefined ? opts.anchorRadius : 7,
+      skipRegisterLabel: Boolean(opts.skipRegisterLabel)
+    });
+
+    if (opts.drawLeader && placed.leaderGap > ((opts.anchorRadius || 7) + 16)) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.32;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(opts.px, opts.py);
+      ctx.lineTo(placed.nearestX, placed.nearestY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawRoundedRectPath(ctx, placed.lx, placed.ly, boxW, boxH, 6);
+    ctx.fillStyle = tc.pillBg;
+    ctx.globalAlpha = isActive ? 0.94 : 0.86;
+    ctx.fill();
+
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = opts.borderAlpha !== undefined ? opts.borderAlpha : (isActive ? 0.88 : 0.65);
+    ctx.lineWidth = isActive ? 1.4 : 1.15;
+    ctx.stroke();
+
+    const midY = placed.ly + boxH / 2;
+    ctx.globalAlpha = isActive ? 1 : 0.9;
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const textCenterX = placed.lx + boxW / 2;
+    ctx.fillText(displayText, textCenterX, midY - (isVector ? 1 : 0));
+
+    if (isVector) {
+      const lineHalfW = Math.max(4.5, textW / 2 + 0.5);
+      const lineY = Math.floor(midY + 6) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(textCenterX - lineHalfW, lineY);
+      ctx.lineTo(textCenterX + lineHalfW, lineY);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function findCurveSignAnchor(topic, params, width, height, view, options) {
+    if (!topic || typeof topic.evaluateAtX !== "function" || width <= 0 || height <= 0) {
+      return null;
+    }
+    const opts = options || {};
+    const { scale, cx, cy } = getCoordinateMetrics(width, height, view);
+    const minPx = 44;
+    const maxPx = Math.max(minPx + 20, width - 44);
+    const tabIdx = Number.isFinite(opts.tabIndex) ? opts.tabIndex : 0;
+    const targetFracs = [0.22, 0.78, 0.36, 0.64, 0.5, 0.86];
+    const targetPx = minPx + (maxPx - minPx) * targetFracs[Math.abs(tabIdx) % targetFracs.length];
+    const hasTracker = Number.isFinite(opts.trackerX);
+    const trackerPx = hasTracker ? cx + opts.trackerX * scale : NaN;
+    const trackerPy = Number.isFinite(opts.trackerY) ? cy - opts.trackerY * scale : NaN;
+
+    const steps = 72;
+    let best = null;
+
+    for (let i = 0; i <= steps; i++) {
+      const px = minPx + ((maxPx - minPx) * i) / steps;
+      const x = (px - cx) / scale;
+      if (!isValidCurveX(topic, x, params)) continue;
+      const y = topic.evaluateAtX(x, params);
+      if (!Number.isFinite(y)) continue;
+      const py = cy - y * scale;
+      if (!Number.isFinite(py) || py < 36 || py > height - 30) continue;
+
+      const dxWorld = 6 / Math.max(scale, 1);
+      let slope = 0;
+      let continuousNeighbors = 0;
+      const xPrev = x - dxWorld;
+      const xNext = x + dxWorld;
+      if (isValidCurveX(topic, xPrev, params) && sameContinuousBranch(topic, params, xPrev, x)) {
+        const yPrev = topic.evaluateAtX(xPrev, params);
+        if (Number.isFinite(yPrev)) {
+          slope = (y - yPrev) / dxWorld;
+          continuousNeighbors++;
+        }
+      }
+      if (isValidCurveX(topic, xNext, params) && sameContinuousBranch(topic, params, x, xNext)) {
+        const yNext = topic.evaluateAtX(xNext, params);
+        if (Number.isFinite(yNext)) {
+          slope = continuousNeighbors > 0
+            ? (yNext - topic.evaluateAtX(xPrev, params)) / (2 * dxWorld)
+            : (yNext - y) / dxWorld;
+          continuousNeighbors++;
+        }
+      }
+
+      const pyRatio = Math.min(20, Math.abs(slope));
+      let score = Math.abs(px - targetPx) * 0.45 + pyRatio * 18;
+      if (continuousNeighbors < 2) score += 25;
+
+      // Avoid tracker marker & pill
+      if (Number.isFinite(trackerPx) && Number.isFinite(trackerPy)) {
+        const dTracker = Math.hypot(px - trackerPx, py - trackerPy);
+        if (dTracker < 64) {
+          score += (64 - dTracker) * 24;
+        }
+      }
+
+      // Avoid HUD rectangles
+      const probeRect = { x: px - 22, y: py - 24, w: 44, h: 48 };
+      for (let h = 0; h < hudAvoidRects.length; h++) {
+        const area = rectIntersectionArea(probeRect, hudAvoidRects[h], 10);
+        if (area > 0) {
+          score += 500 + area * 12;
+        }
+      }
+
+      // Avoid already placed labels and anchor circles (such as other tabs' signs/pills)
+      for (let j = 0; j < placedLabelBoxes.length; j++) {
+        const b = placedLabelBoxes[j];
+        const bx = b.x + b.w / 2;
+        const by = b.y + b.h / 2;
+        const dBox = Math.hypot(px - bx, py - by);
+        if (dBox < 56) {
+          score += (56 - dBox) * 18;
+        }
+      }
+      for (let k = 0; k < placedAnchorCircles.length; k++) {
+        const a = placedAnchorCircles[k];
+        const dAnc = Math.hypot(px - a.px, py - a.py);
+        if (dAnc < 42) {
+          score += (42 - dAnc) * 14;
+        }
+      }
+
+      if (!best || score < best.score) {
+        best = {
+          px,
+          py,
+          slope,
+          score,
+          align: px > width * 0.72 ? "left" : px < width * 0.28 ? "right" : "center",
+          valign: py < 68 ? "below" : (slope >= 0 ? "above" : "below")
+        };
+      }
+    }
+
+    return best;
+  }
+
   window.getCoordinateMetrics = getCoordinateMetrics;
   window.renderCoordinateGrid = renderCoordinateGrid;
   window.renderAsymptotes = renderAsymptotes;
   window.renderCurvePoint = renderCurvePoint;
+  window.renderGraphNameSign = renderGraphNameSign;
 
   window.LabCore.canvas = {
     BASE_SCALE,
@@ -1409,6 +1625,8 @@
     renderHoverCurvePoint,
     renderKeyMarker,
     renderMovingObjectLabel,
+    renderGraphNameSign,
+    findCurveSignAnchor,
     findClosestCurvePoint,
     projectDragToCurve,
     setPointHitTargetsMap,

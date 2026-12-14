@@ -64,11 +64,14 @@
     }
   }
 
-  function getGenericWaveLatex(fnLatex, p) {
+  function getGenericWaveLatex(fnLatex, p, context) {
+    const lhs = context && context.graphName && context.graphName.latexCall
+      ? context.graphName.latexCall
+      : "f(x)";
     const argLatex = p && p.freqMode === "f"
       ? String.raw`2\pi f x + \varphi`
       : String.raw`\omega x + \varphi`;
-    return String.raw`y = A${fnLatex}(${argLatex}) + c`;
+    return String.raw`${lhs} = A${fnLatex}(${argLatex}) + c`;
   }
 
   function latexVal(p, key, opts) {
@@ -83,7 +86,10 @@
     return String(opts && opts.abs ? fmt(Math.abs(val)) : val);
   }
 
-  function formatWaveLatex(fnLatex, p) {
+  function formatWaveLatex(fnLatex, p, context) {
+    const lhs = context && context.graphName && context.graphName.latexCall
+      ? context.graphName.latexCall
+      : "f(x)";
     const A = fmt(p.A);
     const freq = fmt(p.freq);
     const phi = fmt(p.phi);
@@ -117,7 +123,7 @@
 
     const coeffA = A === 1 ? "" : A === -1 ? "-" : latexVal(p, "A");
     const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${latexVal(p, "c", { abs: true })}`;
-    return String.raw`y = ${coeffA}${fnLatex}(${inner})${outer}`;
+    return String.raw`${lhs} = ${coeffA}${fnLatex}(${inner})${outer}`;
   }
 
   function getDefaultWaveTrackerX(p) {
@@ -264,6 +270,46 @@
     return { zoom, offsetX: 0, offsetY: 0 };
   }
 
+  function renderWaveNameSign(topic, ctx, width, height, p, options, tx, ty, plotColor, fallbackX) {
+    if (!options || !options.graphName) return;
+    const canvasMod = window.LabCore && window.LabCore.canvas;
+    if (!canvasMod || !canvasMod.renderGraphNameSign) return;
+    const view = options.view;
+    const isActive = options.isActive !== false;
+    let signAnchor = canvasMod.findCurveSignAnchor(topic, p, width, height, view, {
+      tabIndex: options.tabIndex,
+      trackerX: tx,
+      trackerY: ty
+    });
+    if (!signAnchor && Number.isFinite(fallbackX)) {
+      const { scale, cx, cy } = canvasMod.getCoordinateMetrics(width, height, view);
+      const fy = topic.evaluateAtX(fallbackX, p);
+      if (Number.isFinite(fy)) {
+        const fpx = cx + fallbackX * scale;
+        const fpy = cy - fy * scale;
+        signAnchor = {
+          px: Math.max(24, Math.min(width - 24, fpx)),
+          py: Math.max(30, Math.min(height - 30, fpy)),
+          align: fpx > width * 0.7 ? "left" : "right",
+          valign: fpy < 68 ? "below" : "above"
+        };
+      }
+    }
+    if (signAnchor) {
+      canvasMod.renderGraphNameSign(ctx, width, height, {
+        px: signAnchor.px,
+        py: signAnchor.py,
+        text: options.graphName.canvasText,
+        color: plotColor,
+        isActive,
+        align: signAnchor.align,
+        valign: signAnchor.valign,
+        anchorRadius: 5,
+        drawLeader: true
+      });
+    }
+  }
+
   window.TrigLabHelpers = {
     getOmega,
     makeTrigSliders,
@@ -276,6 +322,7 @@
     getWaveTransformGizmo,
     applyWaveTransformGizmo,
     resetWaveTransformAnchor,
-    getDefaultWaveView
+    getDefaultWaveView,
+    renderWaveNameSign
   };
 })();

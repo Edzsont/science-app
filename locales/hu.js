@@ -73,6 +73,8 @@ window.LabI18n.registerLocale("hu", {
     graphTabLabel: "{n}. grafikon",
     simTabLabel: "{n}. kilövés",
     removeTabTitle: "{label} eltávolítása",
+    renameTabTitle: "Kattints az átnevezéshez: {label}",
+    renameTabAria: "Grafikon fül átnevezése",
     paramValueAria: "{label} értéke",
     plotColor: "Görbe színe",
     angleUnitAria: "Szög mértékegysége",
@@ -183,16 +185,16 @@ window.LabI18n.registerLocale("hu", {
     circleYInterceptOne: "y-tengelymetszet (érintő): (0; {y})",
     circleNoYIntercepts: "Nincs y-tengelymetszet",
     circleOverlay: "C({h}; {k}) | r = {r} | P({x}; {y})",
-    vectorComponents: "Komponensek: v = ({vx}; {vy})",
+    vectorComponents: "Komponensek: {name} = ({vx}; {vy})",
     vectorStart: "Kezdőpont: P₀ = ({x}; {y})",
     vectorEnd: "Végpont: P₁ = ({x}; {y})",
-    vectorMagnitude: "Hossz: |v| = {mag}",
+    vectorMagnitude: "Hossz: |{name}| = {mag}",
     vectorAngle: "Irányszög: φ = {deg}° ({rad} rad)",
     vectorUnit: "Egységvektor: û = ({ux}; {uy})",
     vectorZeroUnit: "Egységvektor: nincs (nullvektor)",
-    vectorOverlay: "v = ({vx}; {vy}) | |v| = {mag} | φ = {deg}°",
-    vectorOverlayWithStart: "v = ({vx}; {vy}) | P₀ = ({x0}; {y0}) | |v| = {mag} | φ = {deg}°",
-    vectorChainSum: "Láncösszeg: Σv = ({vx}; {vy}), |Σv| = {mag}, φ = {deg}°",
+    vectorOverlay: "{name} = ({vx}; {vy}) | |{name}| = {mag} | φ = {deg}°",
+    vectorOverlayWithStart: "{name} = ({vx}; {vy}) | P₀ = ({x0}; {y0}) | |{name}| = {mag} | φ = {deg}°",
+    vectorChainSum: "Láncösszeg: Σ = ({vx}; {vy}), |Σ| = {mag}, φ = {deg}°",
     unitCircleAngle: "Szög: α = {deg}° ({rad} rad{piSuffix})",
     unitCircleCos: "cos(α) = x = {val}",
     unitCircleSin: "sin(α) = y = {val}",
@@ -347,27 +349,27 @@ window.LabI18n.registerLocale("hu", {
     },
     "sin-explorer": {
       title: "Szinusz (sin)",
-      description: "Vizsgáld az y = A·sin(ωx + φ) + c (vagy 2πfx + φ) hullámot az A amplitúdó, ω / f frekvencia, φ fázis és c eltolás segítségével."
+      description: "Vizsgáld az f(x) = A·sin(ωx + φ) + c (vagy 2πfx + φ) hullámot az A amplitúdó, ω / f frekvencia, φ fázis és c eltolás segítségével."
     },
     "cos-explorer": {
       title: "Koszinusz (cos)",
-      description: "Vizsgáld az y = A·cos(ωx + φ) + c (vagy 2πfx + φ) hullámot az A amplitúdó, ω / f frekvencia, φ fázis és c eltolás segítségével."
+      description: "Vizsgáld az f(x) = A·cos(ωx + φ) + c (vagy 2πfx + φ) hullámot az A amplitúdó, ω / f frekvencia, φ fázis és c eltolás segítségével."
     },
     "tan-explorer": {
       title: "Tangens (tan)",
-      description: "Vizsgáld az y = A·tan(ωx + φ) + c (vagy 2πfx + φ) görbét, a függőleges aszimptotákat, a π/|ω| periódust és a főértékágat."
+      description: "Vizsgáld az f(x) = A·tan(ωx + φ) + c (vagy 2πfx + φ) görbét, a függőleges aszimptotákat, a π/|ω| periódust és a főértékágat."
     },
     "arcsin-explorer": {
       title: "Arkusz szinusz (arcsin)",
-      description: "Vizsgáld az y = A·arcsin(ωx + φ) + c (vagy 2πfx + φ) korlátos értelmezési tartományát, értékkészletét és inverz pontkeresését."
+      description: "Vizsgáld az f(x) = A·arcsin(ωx + φ) + c (vagy 2πfx + φ) korlátos értelmezési tartományát, értékkészletét és inverz pontkeresését."
     },
     "arccos-explorer": {
       title: "Arkusz koszinusz (arccos)",
-      description: "Vizsgáld az y = A·arccos(ωx + φ) + c (vagy 2πfx + φ) korlátos értelmezési tartományát, értékkészletét és inverz pontkeresését."
+      description: "Vizsgáld az f(x) = A·arccos(ωx + φ) + c (vagy 2πfx + φ) korlátos értelmezési tartományát, értékkészletét és inverz pontkeresését."
     },
     "arctan-explorer": {
       title: "Arkusz tangens (arctan)",
-      description: "Vizsgáld az y = A·arctan(ωx + φ) + c (vagy 2πfx + φ) korlátos értékkészletét és vízszintes aszimptotáit."
+      description: "Vizsgáld az f(x) = A·arctan(ωx + φ) + c (vagy 2πfx + φ) korlátos értékkészletét és vízszintes aszimptotáit."
     },
     "projectile-motion": {
       title: "Ferdepályás hajítás",

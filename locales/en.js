@@ -73,6 +73,8 @@ window.LabI18n.registerLocale("en", {
     graphTabLabel: "Graph {n}",
     simTabLabel: "Launch {n}",
     removeTabTitle: "Remove {label}",
+    renameTabTitle: "Click to rename {label}",
+    renameTabAria: "Rename graph tab",
     paramValueAria: "{label} value",
     plotColor: "Plot color",
     angleUnitAria: "Angle unit",
@@ -183,16 +185,16 @@ window.LabI18n.registerLocale("en", {
     circleYInterceptOne: "y-intercept (tangent): (0; {y})",
     circleNoYIntercepts: "No y-intercepts",
     circleOverlay: "C({h}; {k}) | r = {r} | P({x}; {y})",
-    vectorComponents: "Components: v = ({vx}; {vy})",
+    vectorComponents: "Components: {name} = ({vx}; {vy})",
     vectorStart: "Start point: P₀ = ({x}; {y})",
     vectorEnd: "End point: P₁ = ({x}; {y})",
-    vectorMagnitude: "Magnitude: |v| = {mag}",
+    vectorMagnitude: "Magnitude: |{name}| = {mag}",
     vectorAngle: "Direction angle: φ = {deg}° ({rad} rad)",
     vectorUnit: "Unit vector: û = ({ux}; {uy})",
     vectorZeroUnit: "Unit vector: undefined (zero vector)",
-    vectorOverlay: "v = ({vx}; {vy}) | |v| = {mag} | φ = {deg}°",
-    vectorOverlayWithStart: "v = ({vx}; {vy}) | P₀ = ({x0}; {y0}) | |v| = {mag} | φ = {deg}°",
-    vectorChainSum: "Chain sum: Σv = ({vx}; {vy}), |Σv| = {mag}, φ = {deg}°",
+    vectorOverlay: "{name} = ({vx}; {vy}) | |{name}| = {mag} | φ = {deg}°",
+    vectorOverlayWithStart: "{name} = ({vx}; {vy}) | P₀ = ({x0}; {y0}) | |{name}| = {mag} | φ = {deg}°",
+    vectorChainSum: "Chain sum: Σ = ({vx}; {vy}), |Σ| = {mag}, φ = {deg}°",
     unitCircleAngle: "Angle: α = {deg}° ({rad} rad{piSuffix})",
     unitCircleCos: "cos(α) = x = {val}",
     unitCircleSin: "sin(α) = y = {val}",
@@ -347,27 +349,27 @@ window.LabI18n.registerLocale("en", {
     },
     "sin-explorer": {
       title: "Sine (sin)",
-      description: "Explore y = A·sin(ωx + φ) + c (or 2πfx + φ) with amplitude A, frequency mode ω / f, phase φ, and vertical shift c."
+      description: "Explore f(x) = A·sin(ωx + φ) + c (or 2πfx + φ) with amplitude A, frequency mode ω / f, phase φ, and vertical shift c."
     },
     "cos-explorer": {
       title: "Cosine (cos)",
-      description: "Explore y = A·cos(ωx + φ) + c (or 2πfx + φ) with amplitude A, frequency mode ω / f, phase φ, and vertical shift c."
+      description: "Explore f(x) = A·cos(ωx + φ) + c (or 2πfx + φ) with amplitude A, frequency mode ω / f, phase φ, and vertical shift c."
     },
     "tan-explorer": {
       title: "Tangent (tan)",
-      description: "Explore y = A·tan(ωx + φ) + c (or 2πfx + φ) with vertical asymptotes, period π/|ω|, and principal-branch solving."
+      description: "Explore f(x) = A·tan(ωx + φ) + c (or 2πfx + φ) with vertical asymptotes, period π/|ω|, and principal-branch solving."
     },
     "arcsin-explorer": {
       title: "Arcsine (arcsin)",
-      description: "Explore y = A·arcsin(ωx + φ) + c (or 2πfx + φ) with bounded domain, range, and inverse point solving."
+      description: "Explore f(x) = A·arcsin(ωx + φ) + c (or 2πfx + φ) with bounded domain, range, and inverse point solving."
     },
     "arccos-explorer": {
       title: "Arccosine (arccos)",
-      description: "Explore y = A·arccos(ωx + φ) + c (or 2πfx + φ) with bounded domain, range, and inverse point solving."
+      description: "Explore f(x) = A·arccos(ωx + φ) + c (or 2πfx + φ) with bounded domain, range, and inverse point solving."
     },
     "arctan-explorer": {
       title: "Arctangent (arctan)",
-      description: "Explore y = A·arctan(ωx + φ) + c (or 2πfx + φ) with bounded range and horizontal asymptotes."
+      description: "Explore f(x) = A·arctan(ωx + φ) + c (or 2πfx + φ) with bounded range and horizontal asymptotes."
     },
     "projectile-motion": {
       title: "Projectile Motion in Gravity",

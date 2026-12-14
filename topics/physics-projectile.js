@@ -590,6 +590,42 @@
         });
       }
 
+      // Always-visible color-matched trajectory name sign
+      if (options && options.graphName && typeof canvasEngine.renderGraphNameSign === "function") {
+        const tabIdx = Number.isFinite(options.tabIndex) ? options.tabIndex : 0;
+        const fracs = [0.62, 0.36, 0.76, 0.24, 0.5];
+        const candFracs = [fracs[Math.abs(tabIdx) % fracs.length], 0.5, 0.35, 0.75, 0.2, 0.85];
+        let signPx = bx;
+        let signPy = by;
+        if (k.tFlight > 0) {
+          let chosen = null;
+          for (let i = 0; i < candFracs.length; i++) {
+            const ptS = evalAtTime(k, k.tFlight * candFracs[i]);
+            const sx = cx + ptS.x * scale;
+            const sy = cy - ptS.y * scale;
+            if (sx >= 28 && sx <= width - 28 && sy >= 34 && sy <= height - 28 && Math.hypot(sx - bx, sy - by) >= 34) {
+              chosen = { sx, sy };
+              break;
+            }
+          }
+          if (chosen) {
+            signPx = chosen.sx;
+            signPy = chosen.sy;
+          }
+        }
+        canvasEngine.renderGraphNameSign(ctx, width, height, {
+          px: signPx,
+          py: signPy,
+          text: options.graphName.canvasText,
+          color: plotColor,
+          isActive,
+          align: signPx > width * 0.72 ? "left" : "center",
+          valign: signPy < 68 ? "below" : "above",
+          anchorRadius: 6,
+          drawLeader: true
+        });
+      }
+
       return window.t("physics.projectileOverlay", {
         t: ptNow.t.toFixed(2),
         x: window.formatLabFixed(ptNow.x, 1),

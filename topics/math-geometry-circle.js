@@ -133,7 +133,13 @@
         { minSpan: 8 }
       );
     },
-    getFormulaLatex(p) {
+    getGenericFormulaLatex(_p, context) {
+      const prefix = context && context.graphName && context.graphName.latexPrefix
+        ? context.graphName.latexPrefix
+        : "";
+      return String.raw`${prefix}(x - h)^2 + (y - k)^2 = r^2`;
+    },
+    getFormulaLatex(p, context) {
       const c = getCircleParams(p);
       const xTerm = formatSquareShiftTerm("x", c.h, p, "h");
       const yTerm = formatSquareShiftTerm("y", c.k, p, "k");
@@ -141,7 +147,10 @@
       const rBase = window.formatLabLatexVal ? window.formatLabLatexVal(p, "r") : String(fmtClean(c.r));
       const needsParens = Boolean(rDesc && (rDesc.isFraction || rDesc.kind === "pi")) || c.r < 0;
       const rTerm = needsParens ? String.raw`\left(${rBase}\right)^2` : `${rBase}^2`;
-      return String.raw`${xTerm} + ${yTerm} = ${rTerm}`;
+      const prefix = context && context.graphName && context.graphName.latexPrefix
+        ? context.graphName.latexPrefix
+        : "";
+      return String.raw`${prefix}${xTerm} + ${yTerm} = ${rTerm}`;
     },
     getLiveValuesHTML(p) {
       const c = getCircleParams(p);
@@ -509,6 +518,59 @@
           tabIndex: options && options.tabIndex,
           view
         });
+      }
+
+      // Always-visible color-matched circle sign (c, d, e...) near perimeter
+      if (options && options.graphName && canvasEngine && typeof canvasEngine.renderGraphNameSign === "function") {
+        const tabIdx = Number.isFinite(options.tabIndex) ? options.tabIndex : 0;
+        const prefDeg = normalizeDeg(135 + tabIdx * 55);
+        const placedBoxes = typeof canvasEngine.getPlacedLabels === "function"
+          ? canvasEngine.getPlacedLabels()
+          : [];
+        let bestSign = null;
+        for (let deg = 0; deg < 360; deg += 15) {
+          const rad = (deg * Math.PI) / 180;
+          const sx = centerPx + radiusPx * Math.cos(rad);
+          const sy = centerPy - radiusPx * Math.sin(rad);
+          const inView = sx >= 28 && sx <= width - 28 && sy >= 36 && sy <= height - 28;
+          let score = angularDiffDeg(deg, prefDeg) * 0.4;
+          if (!inView) {
+            const outX = Math.max(0, 28 - sx, sx - (width - 28));
+            const outY = Math.max(0, 36 - sy, sy - (height - 28));
+            score += 4000 + (outX + outY) * 20;
+          }
+          const dP = angularDiffDeg(deg, c.pointAngle);
+          if (dP < 36) score += (36 - dP) * 35;
+          const dRay = angularDiffDeg(deg, 315);
+          if (dRay < 26) score += (26 - dRay) * 25;
+          for (let j = 0; j < placedBoxes.length; j++) {
+            const b = placedBoxes[j];
+            const dBox = Math.hypot(sx - (b.x + b.w / 2), sy - (b.y + b.h / 2));
+            if (dBox < 54) score += (54 - dBox) * 20;
+          }
+          if (!bestSign || score < bestSign.score) {
+            bestSign = {
+              px: Math.max(24, Math.min(width - 24, sx)),
+              py: Math.max(30, Math.min(height - 30, sy)),
+              cos: Math.cos(rad),
+              sin: Math.sin(rad),
+              score
+            };
+          }
+        }
+        if (bestSign) {
+          canvasEngine.renderGraphNameSign(ctx, width, height, {
+            px: bestSign.px,
+            py: bestSign.py,
+            text: options.graphName.canvasText,
+            color: plotColor,
+            isActive,
+            align: bestSign.cos >= 0.25 ? "right" : bestSign.cos <= -0.25 ? "left" : "center",
+            valign: bestSign.sin >= 0 ? "above" : "below",
+            anchorRadius: 5,
+            drawLeader: true
+          });
+        }
       }
 
       return window.t("math.circleOverlay", {

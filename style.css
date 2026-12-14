@@ -1193,6 +1193,7 @@ body {
   font-weight: 600;
   padding: 5px 8px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .param-tab-select:focus-visible {
@@ -1202,6 +1203,53 @@ body {
 
 .param-tab.active .param-tab-select {
   color: var(--text);
+}
+
+.param-tab-label {
+  display: inline-block;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.param-tab.active .param-tab-label {
+  cursor: text;
+}
+
+.param-tab.active .param-tab-label:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.param-tab.active .param-tab-label.vector-name,
+.vector-name {
+  text-decoration: underline;
+  text-underline-offset: 2.5px;
+  text-decoration-thickness: 1.5px;
+}
+
+.param-tab.active .param-tab-label.vector-name:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+.param-tab-rename-input {
+  width: 72px;
+  min-width: 42px;
+  max-width: 120px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 
 .param-tab-dot {

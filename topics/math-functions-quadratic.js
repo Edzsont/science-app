@@ -11,12 +11,17 @@ window.registerTopic({
     { id: "b", label: "b - horizontal shift", min: -8, max: 8, step: 0.1, default: 0, unit: "" },
     { id: "c", label: "c - vertical shift", min: -10, max: 10, step: 0.1, default: 0, unit: "" }
   ],
-  getFormulaLatex(p) {
+  getGenericFormulaLatex(_p, context) {
+    const fnCall = context && context.graphName && context.graphName.latexCall ? context.graphName.latexCall : "f(x)";
+    return String.raw`${fnCall} = a(x + b)^2 + c`;
+  },
+  getFormulaLatex(p, context) {
     const fmt = (n) => {
       const clean = Number(Number(n).toPrecision(8));
       return clean === 0 ? 0 : clean;
     };
     const ltx = (key, opts) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key, opts) : String(fmt(p[key])));
+    const fnCall = context && context.graphName && context.graphName.latexCall ? context.graphName.latexCall : "f(x)";
     const a = fmt(p.a);
     const b = fmt(p.b);
     const c = fmt(p.c);
@@ -26,7 +31,7 @@ window.registerTopic({
       ? "x^2"
       : `(x ${b >= 0 ? "+" : "-"} ${ltx("b", { abs: true })})^2`;
     const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${ltx("c", { abs: true })}`;
-    return String.raw`f(x) = ${coeffA}${quadTerm}${outer}`;
+    return String.raw`${fnCall} = ${coeffA}${quadTerm}${outer}`;
   },
   getLiveValuesHTML(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
@@ -190,6 +195,27 @@ window.registerTopic({
         tabIndex: options && options.tabIndex,
         view
       });
+    }
+
+    if (options && options.graphName && window.LabCore && window.LabCore.canvas && window.LabCore.canvas.renderGraphNameSign) {
+      const signAnchor = window.LabCore.canvas.findCurveSignAnchor(this, p, width, height, view, {
+        tabIndex: options.tabIndex,
+        trackerX: tx,
+        trackerY: ty
+      });
+      if (signAnchor) {
+        window.LabCore.canvas.renderGraphNameSign(ctx, width, height, {
+          px: signAnchor.px,
+          py: signAnchor.py,
+          text: options.graphName.canvasText,
+          color: plotColor,
+          isActive,
+          align: signAnchor.align,
+          valign: signAnchor.valign,
+          anchorRadius: 5,
+          drawLeader: true
+        });
+      }
     }
 
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));

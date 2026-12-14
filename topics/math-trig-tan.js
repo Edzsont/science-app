@@ -22,18 +22,18 @@
     categoryKey: "trigonometry",
     category: "Mathematics • Trigonometry",
     title: "Tangent (tan)",
-    description: "Explore y = A·tan(ωx + φ) + c (or 2πfx + φ) with vertical asymptotes, period π/|ω|, and principal-branch solving.",
+    description: "Explore f(x) = A·tan(ωx + φ) + c (or 2πfx + φ) with vertical asymptotes, period π/|ω|, and principal-branch solving.",
     animated: false,
     axisUnits: { x: "pi" },
     sliders: T.makeTrigSliders("A_stretch"),
     onParamChange(p) {
       T.syncFreqMode(p);
     },
-    getGenericFormulaLatex(p) {
-      return T.getGenericWaveLatex(String.raw`\tan`, p);
+    getGenericFormulaLatex(p, context) {
+      return T.getGenericWaveLatex(String.raw`\tan`, p, context);
     },
-    getFormulaLatex(p) {
-      return T.formatWaveLatex(String.raw`\tan`, p);
+    getFormulaLatex(p, context) {
+      return T.formatWaveLatex(String.raw`\tan`, p, context);
     },
     getLiveValuesHTML(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
@@ -194,6 +194,8 @@
           view
         });
       }
+
+      T.renderWaveNameSign(this, ctx, width, height, p, options, tx, ty, plotColor);
 
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
       return window.t("math.pointReadout", { x: fix(tx), y: fix(ty) });
