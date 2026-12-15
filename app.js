@@ -57,7 +57,10 @@
   const simSpeedPresetBtns = Array.from(document.querySelectorAll(".sim-speed-btn"));
   const langSelect = document.getElementById("langSelect");
   const themeToggleBtn = document.getElementById("themeToggleBtn");
+  const workspaceEl = document.querySelector(".workspace");
   const sidebarEl = document.getElementById("sidebar");
+  const sidebarResizerEl = document.getElementById("sidebarResizer");
+  const inspectorResizerEl = document.getElementById("inspectorResizer");
   const menuToggleBtn = document.getElementById("menuToggle");
   const topicSearchInput = document.getElementById("topicSearchInput");
   const topicSearchClear = document.getElementById("topicSearchClear");
@@ -65,11 +68,14 @@
 
   const STORAGE_KEY = "mathPhysicsLab.activeTopicId";
   const SIDEBAR_GROUPS_KEY = "mathPhysicsLab.sidebarGroups";
+  const SIDEBAR_WIDTH_KEY = "mathPhysicsLab.sidebarWidth";
+  const INSPECTOR_WIDTH_KEY = "mathPhysicsLab.inspectorWidth";
   const THEME_STORAGE_KEY = "mathPhysicsLab.theme";
   const GIZMO_STORAGE_KEY = "mathPhysicsLab.showGizmo";
   const LABELS_POINT_STORAGE_KEY = "mathPhysicsLab.showLabelsAndPoint";
   const GRID_SNAP_STORAGE_KEY = "mathPhysicsLab.snapPointToGrid";
   const COLOR_STORAGE_PREFIX = "mathPhysicsLab.plotColor.";
+  const DETAIL_VIS_STORAGE_PREFIX = "mathPhysicsLab.detailVis.";
   function getPresetColors() {
     return typeof utils.getPresetColors === "function" ? utils.getPresetColors() : [];
   }
@@ -98,6 +104,8 @@
   let pointHitTargets = {};
   let lastCanvasFormulaKey = "";
   let lastLiveValuesHTML = "";
+  let detailVisibilityCache = {};
+  let detailDefaultsCache = {};
   let canvasLogicalWidth = 800;
   let canvasLogicalHeight = 500;
   let isDraggingRangeSlider = false;
@@ -238,6 +246,21 @@
             {
               entryId: "circle-explorer",
               topicId: "circle-explorer",
+              breadcrumbKey: "categories.coordGeometry"
+            },
+            {
+              entryId: "ellipse-explorer",
+              topicId: "ellipse-explorer",
+              breadcrumbKey: "categories.coordGeometry"
+            },
+            {
+              entryId: "parabola-explorer",
+              topicId: "parabola-explorer",
+              breadcrumbKey: "categories.coordGeometry"
+            },
+            {
+              entryId: "hyperbola-explorer",
+              topicId: "hyperbola-explorer",
               breadcrumbKey: "categories.coordGeometry"
             },
             {
@@ -455,7 +478,160 @@
     });
   }
 
-  window.addEventListener("resize", scheduleResize);
+  const SIDEBAR_DEFAULT_WIDTH = 240;
+  const SIDEBAR_MIN_WIDTH = 180;
+  const SIDEBAR_MAX_WIDTH = 440;
+  const INSPECTOR_DEFAULT_WIDTH = 330;
+  const INSPECTOR_MIN_WIDTH = 260;
+  const INSPECTOR_MAX_WIDTH = 560;
+  const STAGE_MIN_WIDTH = 320;
+  const RESIZER_TRACK_TOTAL = 12;
+
+  let sidebarWidthPx = (function () {
+    try {
+      const saved = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+      return Number.isFinite(saved) && saved >= SIDEBAR_MIN_WIDTH ? saved : SIDEBAR_DEFAULT_WIDTH;
+    } catch (_) {
+      return SIDEBAR_DEFAULT_WIDTH;
+    }
+  })();
+  let inspectorWidthPx = (function () {
+    try {
+      const saved = Number(localStorage.getItem(INSPECTOR_WIDTH_KEY));
+      return Number.isFinite(saved) && saved >= INSPECTOR_MIN_WIDTH ? saved : INSPECTOR_DEFAULT_WIDTH;
+    } catch (_) {
+      return INSPECTOR_DEFAULT_WIDTH;
+    }
+  })();
+
+  function applyColumnWidths(nextSidebar, nextInspector, opts) {
+    if (!workspaceEl) return;
+    let sb = Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(nextSidebar)));
+    let insp = Math.min(INSPECTOR_MAX_WIDTH, Math.max(INSPECTOR_MIN_WIDTH, Math.round(nextInspector)));
+    const totalW = workspaceEl.clientWidth;
+    if (totalW > 0 && window.innerWidth > 900) {
+      const maxPair = Math.max(SIDEBAR_MIN_WIDTH + INSPECTOR_MIN_WIDTH, totalW - STAGE_MIN_WIDTH - RESIZER_TRACK_TOTAL);
+      if (sb + insp > maxPair) {
+        if (opts && opts.priority === "sidebar") {
+          sb = Math.min(sb, Math.max(SIDEBAR_MIN_WIDTH, maxPair - INSPECTOR_MIN_WIDTH));
+          insp = Math.max(INSPECTOR_MIN_WIDTH, maxPair - sb);
+        } else if (opts && opts.priority === "inspector") {
+          insp = Math.min(insp, Math.max(INSPECTOR_MIN_WIDTH, maxPair - SIDEBAR_MIN_WIDTH));
+          sb = Math.max(SIDEBAR_MIN_WIDTH, maxPair - insp);
+        } else {
+          const overflow = sb + insp - maxPair;
+          const sbSlack = Math.max(0, sb - SIDEBAR_MIN_WIDTH);
+          const inspSlack = Math.max(0, insp - INSPECTOR_MIN_WIDTH);
+          const totalSlack = sbSlack + inspSlack;
+          if (totalSlack > 0) {
+            sb = Math.round(sb - overflow * (sbSlack / totalSlack));
+            insp = Math.round(insp - overflow * (inspSlack / totalSlack));
+          }
+        }
+      }
+    }
+    sidebarWidthPx = sb;
+    inspectorWidthPx = insp;
+    workspaceEl.style.setProperty("--sidebar-width", `${sb}px`);
+    workspaceEl.style.setProperty("--inspector-width", `${insp}px`);
+    if (opts && opts.persist) {
+      try {
+        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sb));
+        localStorage.setItem(INSPECTOR_WIDTH_KEY, String(insp));
+      } catch (_) {}
+    }
+    resizeCanvas();
+  }
+
+  function setupColumnResizer(resizerEl, side) {
+    if (!resizerEl || !workspaceEl) return;
+    let dragInfo = null;
+
+    resizerEl.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || window.innerWidth <= 900) return;
+      e.preventDefault();
+      dragInfo = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startSidebar: sidebarWidthPx,
+        startInspector: inspectorWidthPx
+      };
+      resizerEl.classList.add("dragging");
+      document.body.classList.add("resizing-columns");
+      try {
+        resizerEl.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    });
+
+    resizerEl.addEventListener("pointermove", (e) => {
+      if (!dragInfo) return;
+      const dx = e.clientX - dragInfo.startX;
+      if (side === "sidebar") {
+        applyColumnWidths(dragInfo.startSidebar + dx, dragInfo.startInspector, { priority: "sidebar" });
+      } else {
+        applyColumnWidths(dragInfo.startSidebar, dragInfo.startInspector - dx, { priority: "inspector" });
+      }
+    });
+
+    const endDrag = (e) => {
+      if (!dragInfo) return;
+      const pid = dragInfo.pointerId;
+      dragInfo = null;
+      resizerEl.classList.remove("dragging");
+      document.body.classList.remove("resizing-columns");
+      applyColumnWidths(sidebarWidthPx, inspectorWidthPx, { persist: true });
+      try {
+        resizerEl.releasePointerCapture(pid !== undefined ? pid : e.pointerId);
+      } catch (_) {}
+    };
+
+    resizerEl.addEventListener("pointerup", endDrag);
+    resizerEl.addEventListener("pointercancel", endDrag);
+    resizerEl.addEventListener("dblclick", () => {
+      if (window.innerWidth <= 900) return;
+      if (side === "sidebar") {
+        applyColumnWidths(SIDEBAR_DEFAULT_WIDTH, inspectorWidthPx, { priority: "sidebar", persist: true });
+      } else {
+        applyColumnWidths(sidebarWidthPx, INSPECTOR_DEFAULT_WIDTH, { priority: "inspector", persist: true });
+      }
+    });
+
+    resizerEl.addEventListener("keydown", (e) => {
+      if (window.innerWidth <= 900) return;
+      const step = e.shiftKey ? 32 : 12;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (side === "sidebar") {
+          applyColumnWidths(sidebarWidthPx - step, inspectorWidthPx, { priority: "sidebar", persist: true });
+        } else {
+          applyColumnWidths(sidebarWidthPx, inspectorWidthPx + step, { priority: "inspector", persist: true });
+        }
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (side === "sidebar") {
+          applyColumnWidths(sidebarWidthPx + step, inspectorWidthPx, { priority: "sidebar", persist: true });
+        } else {
+          applyColumnWidths(sidebarWidthPx, inspectorWidthPx - step, { priority: "inspector", persist: true });
+        }
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        if (side === "sidebar") {
+          applyColumnWidths(SIDEBAR_DEFAULT_WIDTH, inspectorWidthPx, { priority: "sidebar", persist: true });
+        } else {
+          applyColumnWidths(sidebarWidthPx, INSPECTOR_DEFAULT_WIDTH, { priority: "inspector", persist: true });
+        }
+      }
+    });
+  }
+
+  applyColumnWidths(sidebarWidthPx, inspectorWidthPx, { persist: false });
+  setupColumnResizer(sidebarResizerEl, "sidebar");
+  setupColumnResizer(inspectorResizerEl, "inspector");
+
+  window.addEventListener("resize", () => {
+    applyColumnWidths(sidebarWidthPx, inspectorWidthPx, { persist: false });
+    scheduleResize();
+  });
   if (typeof ResizeObserver === "function" && canvas.parentElement) {
     const stageResizeObserver = new ResizeObserver(() => {
       scheduleResize();
@@ -938,6 +1114,53 @@
     } catch (_) {}
   }
 
+  function getDetailVisStorageKey(topic, entry) {
+    const id = (entry && entry.entryId) || (topic && topic.id) || "";
+    return id ? DETAIL_VIS_STORAGE_PREFIX + id : "";
+  }
+
+  function loadTopicDetailVisibility(topic, entry) {
+    const key = getDetailVisStorageKey(topic, entry);
+    if (!key) return {};
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveTopicDetailVisibility(topic, entry, mapObj) {
+    const key = getDetailVisStorageKey(topic, entry);
+    if (!key) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(mapObj || {}));
+    } catch (_) {}
+  }
+
+  function syncDetailDefaultsFromItems(items) {
+    const defaults = {};
+    if (Array.isArray(items)) {
+      items.forEach(item => {
+        if (item && item.plottable && item.id) {
+          defaults[item.id] = item.defaultVisible !== false;
+        }
+      });
+    }
+    detailDefaultsCache = defaults;
+    return defaults;
+  }
+
+  function isDetailItemChecked(item) {
+    if (!item || !item.id) return true;
+    if (Object.prototype.hasOwnProperty.call(detailVisibilityCache, item.id)) {
+      return Boolean(detailVisibilityCache[item.id]);
+    }
+    return item.defaultVisible !== false;
+  }
+
   function refreshAllParamUI() {
     Object.keys(syncParamUI).forEach(id => {
       syncParamUI[id]();
@@ -1083,7 +1306,16 @@
       pointEditorCtrl.close();
       hoveredLabelTabIndex = -1;
       hoverCurvePoint = null;
-      if (activeTopic && activeTopic.id === "circle-explorer" && hoveredHandleId === "point") {
+      if (
+        activeTopic &&
+        (
+          activeTopic.id === "circle-explorer" ||
+          activeTopic.id === "ellipse-explorer" ||
+          activeTopic.id === "parabola-explorer" ||
+          activeTopic.id === "hyperbola-explorer"
+        ) &&
+        hoveredHandleId === "point"
+      ) {
         hoveredHandleId = null;
         hoveredTabIndex = -1;
       }
@@ -1235,6 +1467,18 @@
     const activeTab = paramTabs[activeTabIndex];
     if (!activeTab || !activeTopic) return;
     const prevTrackerX = activeTab.trackerX;
+    if (typeof activeTopic.isVerticalCurve === "function") {
+      const wasVert = Boolean(prevParams && prevParams._isVertical);
+      const isVert = activeTopic.isVerticalCurve(params);
+      if (!wasVert && isVert) {
+        const yOnOld = typeof activeTopic.evaluateAtX === "function"
+          ? activeTopic.evaluateAtX(activeTab.trackerX, prevParams || params)
+          : 0;
+        activeTab.trackerY = Number.isFinite(yOnOld) ? yOnOld : 0;
+      } else if (wasVert && !isVert && typeof activeTopic.getVerticalX === "function") {
+        activeTab.trackerX = activeTopic.getVerticalX(prevParams || params);
+      }
+    }
     if (typeof activeTopic.transformTrackerX === "function" && prevParams) {
       activeTab.trackerX = activeTopic.transformTrackerX(activeTab.trackerX, prevParams, params);
     }
@@ -1262,7 +1506,7 @@
     }
   }
 
-  function createDefaultParams(topic, plotColor) {
+  function createDefaultParams(topic, plotColor, context) {
     const p = {
       plotColor: plotColor || getSavedPlotColor(topic)
     };
@@ -1272,9 +1516,11 @@
         p[s.unitParam] = s.unitDefault !== undefined
           ? s.unitDefault
           : (s.unitOptions && s.unitOptions[0] ? s.unitOptions[0].value : "");
+        p[`_lastAngleUnit_${s.id}`] = p[s.unitParam];
       }
     });
     if (topic.id === "linear-explorer") {
+      p._allowVertical = Boolean(context && context.formulaStyle === "equation");
       p._lastM = p.m;
       p._lastPhi = p.phi;
       p._gizmoAnchorX = 0;
@@ -1294,6 +1540,9 @@
     }
     if (p.angleUnit !== undefined) {
       p._lastAngleUnit = p.angleUnit;
+    }
+    if (typeof topic.onParamChange === "function" && !topic.animated) {
+      topic.onParamChange(p, {});
     }
     return p;
   }
@@ -1585,6 +1834,9 @@
       if (!activeTopic || !Array.isArray(activeTopic.sliders)) return;
       pointEditorCtrl.close();
       clearAllParamFractions(params);
+      Object.keys(params).forEach(k => {
+        if (k.startsWith("_last")) delete params[k];
+      });
       params._dragDecimalMode = false;
       activeTopic.sliders.forEach(s => {
         params[s.id] = s.default;
@@ -1592,9 +1844,14 @@
           params[s.unitParam] = s.unitDefault !== undefined
             ? s.unitDefault
             : (s.unitOptions && s.unitOptions[0] ? s.unitOptions[0].value : "");
+          params[`_lastAngleUnit_${s.id}`] = params[s.unitParam];
         }
       });
       if (activeTopic.id === "linear-explorer") {
+        const ctxNow = getActiveContext();
+        params._allowVertical = Boolean(ctxNow && ctxNow.formulaStyle === "equation");
+        params._isVertical = false;
+        params._verticalX = 0;
         params._lastM = params.m;
         params._lastPhi = params.phi;
         params._gizmoAnchorX = 0;
@@ -1624,6 +1881,7 @@
         activeTab.hasPendingCommit = false;
         activeTab.committedParams = committedSimParams;
         activeTab.trackerX = getInitialTrackerX(activeTopic, params);
+        activeTab.trackerY = 0;
         activeTab._trackerFractions = null;
       }
       if (isMultiTabSim(activeTopic)) {
@@ -1648,8 +1906,8 @@
       if (!supportsAddParamTabs(activeTopic)) return;
       const num = nextTabNumber++;
       const nextColor = getNextTabColor();
-      const tabParams = createDefaultParams(activeTopic, nextColor);
       const tabCtx = getActiveContext();
+      const tabParams = createDefaultParams(activeTopic, nextColor, tabCtx);
       paramTabs.push({
         id: num,
         defaultSymbol: pickNextDefaultSymbol(activeTopic, tabCtx, paramTabs),
@@ -1658,6 +1916,7 @@
         committedParams: cloneParams(tabParams),
         hasPendingCommit: false,
         trackerX: getInitialTrackerX(activeTopic, tabParams),
+        trackerY: 0,
         _trackerFractions: null,
         simState: activeTopic.init ? activeTopic.init(tabParams) : {}
       });
@@ -1837,8 +2096,20 @@
             clearParamFraction(params, s.id);
             params[s.unitParam] = opt.value;
             params._dragDecimalMode = false;
+            params._unitSwitchOnly = true;
             if (activeTopic.onParamChange) {
               activeTopic.onParamChange(params, simState);
+            }
+            delete params._unitSwitchOnly;
+            if (activeTopic && activeTopic.animated && committedSimParams) {
+              clearParamFraction(committedSimParams, s.id);
+              committedSimParams[s.unitParam] = opt.value;
+              committedSimParams._dragDecimalMode = false;
+              committedSimParams._unitSwitchOnly = true;
+              if (activeTopic.onParamChange) {
+                activeTopic.onParamChange(committedSimParams, {});
+              }
+              delete committedSimParams._unitSwitchOnly;
             }
             clearChangedParamFractions(params, prevParams, null);
             updateActiveTabTrackerOnParamChange(prevParams);
@@ -2109,6 +2380,7 @@
           if (s.unitParam && params[s.unitParam] !== "rad") {
             params[s.unitParam] = "rad";
             params._lastAngleUnit = "rad";
+            params[`_lastAngleUnit_${s.id}`] = "rad";
             if (!userEdited) {
               const piSym = parseSymbolicInput("π");
               textInput.focus();
@@ -2185,7 +2457,10 @@
           const outOfStrictBounds =
             (typeof s.strictMin === "number" && parsed < s.strictMin) ||
             (typeof s.strictMax === "number" && parsed > s.strictMax);
-          if (outOfStrictBounds) {
+          const failedCustomValidation =
+            typeof s.validateParamValue === "function" &&
+            !s.validateParamValue(parsed, params, getActiveContext());
+          if (outOfStrictBounds || failedCustomValidation) {
             textInput.classList.add("invalid");
           } else {
             applyValue(Number(parsed.toPrecision(8)), "text", symRes.descriptor);
@@ -2283,6 +2558,7 @@
           }
         }
         renderCanvasFormulas();
+        updateLiveValuesOnly();
         requestRender();
       }
 
@@ -2384,6 +2660,74 @@
       allTabParams: paramTabs.map(t => t.params),
       activeTabIndex
     };
+
+    if (typeof activeTopic.getLiveDetailItems === "function") {
+      const items = activeTopic.getLiveDetailItems(liveParams, liveState, liveCtx) || [];
+      syncDetailDefaultsFromItems(items);
+      const structureKey = "items|" + items.map(it => (
+        `${it && it.id ? it.id : ""}:${it && it.plottable ? "1" : "0"}:${it && it.html ? it.html : ""}`
+      )).join("||");
+
+      if (structureKey !== lastLiveValuesHTML) {
+        lastLiveValuesHTML = structureKey;
+        liveValuesDisplay.textContent = "";
+        items.forEach(item => {
+          if (!item || !item.html) return;
+          const row = document.createElement("div");
+          const isPlottable = Boolean(item.plottable && item.id);
+          const checked = isPlottable ? isDetailItemChecked(item) : true;
+          row.className = "live-detail-row" + (isPlottable ? "" : " static") + (isPlottable && !checked ? " is-unchecked" : "");
+          if (item.id) row.dataset.detailId = item.id;
+
+          if (isPlottable) {
+            const labelEl = document.createElement("label");
+            labelEl.className = "live-detail-toggle";
+
+            const cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.className = "live-detail-checkbox";
+            cb.checked = checked;
+            cb.dataset.detailId = item.id;
+            cb.addEventListener("change", () => {
+              detailVisibilityCache[item.id] = cb.checked;
+              row.classList.toggle("is-unchecked", !cb.checked);
+              saveTopicDetailVisibility(activeTopic, activeEntry, detailVisibilityCache);
+              requestRender();
+            });
+
+            const textSpan = document.createElement("span");
+            textSpan.className = "live-detail-text";
+            textSpan.innerHTML = item.html;
+            upgradePhiTextNodes(textSpan);
+
+            labelEl.appendChild(cb);
+            labelEl.appendChild(textSpan);
+            row.appendChild(labelEl);
+          } else {
+            const textSpan = document.createElement("span");
+            textSpan.className = "live-detail-text";
+            textSpan.innerHTML = item.html;
+            upgradePhiTextNodes(textSpan);
+            row.appendChild(textSpan);
+          }
+
+          liveValuesDisplay.appendChild(row);
+        });
+      } else {
+        items.forEach(item => {
+          if (!item || !item.plottable || !item.id) return;
+          const checked = isDetailItemChecked(item);
+          const row = liveValuesDisplay.querySelector(`.live-detail-row[data-detail-id="${item.id}"]`);
+          if (row) {
+            row.classList.toggle("is-unchecked", !checked);
+            const cb = row.querySelector(".live-detail-checkbox");
+            if (cb && cb.checked !== checked) cb.checked = checked;
+          }
+        });
+      }
+      return;
+    }
+
     const nextLiveHTML = activeTopic.getLiveValuesHTML
       ? activeTopic.getLiveValuesHTML(liveParams, liveState, liveCtx)
       : "";
@@ -2478,6 +2822,8 @@
 
     activeEntry = entry;
     activeTopic = entry.topic;
+    detailVisibilityCache = loadTopicDetailVisibility(activeTopic, activeEntry);
+    detailDefaultsCache = {};
     updateGizmoToggleUI();
 
     persistActiveEntry(entry);
@@ -2501,9 +2847,9 @@
     activeTabIndex = 0;
     nextTabNumber = 1;
     const firstNum = nextTabNumber++;
-    const initialParams = createDefaultParams(activeTopic, getSavedPlotColor(activeTopic));
-    const initialCommitted = cloneParams(initialParams);
     const firstCtx = getActiveContext();
+    const initialParams = createDefaultParams(activeTopic, getSavedPlotColor(activeTopic), firstCtx);
+    const initialCommitted = cloneParams(initialParams);
     paramTabs = [
       {
         id: firstNum,
@@ -2513,6 +2859,7 @@
         committedParams: initialCommitted,
         hasPendingCommit: false,
         trackerX: getInitialTrackerX(activeTopic, initialParams),
+        trackerY: 0,
         simState: activeTopic.init ? activeTopic.init(initialCommitted) : {}
       }
     ];
@@ -2869,10 +3216,17 @@
 
     for (const idx of getTabCheckOrder()) {
       const tab = paramTabs[idx];
-      const tx = typeof activeTopic.clampTrackerX === "function"
-        ? activeTopic.clampTrackerX(tab.trackerX, tab.params)
-        : tab.trackerX;
-      const ty = activeTopic.evaluateAtX(tx, tab.params);
+      let tx;
+      let ty;
+      if (typeof activeTopic.isVerticalCurve === "function" && activeTopic.isVerticalCurve(tab.params)) {
+        tx = typeof activeTopic.getVerticalX === "function" ? activeTopic.getVerticalX(tab.params) : 0;
+        ty = Number.isFinite(tab.trackerY) ? tab.trackerY : 0;
+      } else {
+        tx = typeof activeTopic.clampTrackerX === "function"
+          ? activeTopic.clampTrackerX(tab.trackerX, tab.params)
+          : tab.trackerX;
+        ty = activeTopic.evaluateAtX(tx, tab.params);
+      }
       const px = cx + tx * scale;
       const py = cy - ty * scale;
       if (Math.hypot(mx - px, my - py) <= 16) {
@@ -2899,7 +3253,17 @@
       let bestDist = Infinity;
       for (const h of handles) {
         if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.y)) continue;
-        if (!showLabelsAndPoint && !activeTopic.alwaysShowPoint && activeTopic.id === "circle-explorer" && h.id === "point") continue;
+        if (
+          !showLabelsAndPoint &&
+          !activeTopic.alwaysShowPoint &&
+          (
+            activeTopic.id === "circle-explorer" ||
+            activeTopic.id === "ellipse-explorer" ||
+            activeTopic.id === "parabola-explorer" ||
+            activeTopic.id === "hyperbola-explorer"
+          ) &&
+          h.id === "point"
+        ) continue;
         if (idx !== activeTabIndex && h.id === "radius") continue;
         const px = cx + h.x * scale;
         const py = cy - h.y * scale;
@@ -3267,6 +3631,9 @@
           pointEditorCtrl.close();
           activeTab._trackerFractions = null;
           activeTab.trackerX = snap.x;
+          if (typeof activeTopic.isVerticalCurve === "function" && activeTopic.isVerticalCurve(activeTab.params)) {
+            activeTab.trackerY = snap.y;
+          }
           draggingTabIndex = activeTabIndex;
           draggingSimTime = false;
           hoveredTabIndex = activeTabIndex;
@@ -3533,6 +3900,9 @@
         pointEditorCtrl.close();
         activeTab._trackerFractions = null;
         activeTab.trackerX = snap.x;
+        if (typeof activeTopic.isVerticalCurve === "function" && activeTopic.isVerticalCurve(activeTab.params)) {
+          activeTab.trackerY = snap.y;
+        }
         draggingTabIndex = activeTabIndex;
         draggingSimTime = false;
         hoveredTabIndex = activeTabIndex;
@@ -3714,6 +4084,21 @@
           refreshAllParamUI();
           updateFormulaAndReadout();
         }
+        hoverCurvePoint = null;
+        requestRender();
+        return;
+      }
+      if (typeof activeTopic.isVerticalCurve === "function" && activeTopic.isVerticalCurve(tab.params)) {
+        const { scale, cy } = canvasEngine.getCoordinateMetrics(width, height, viewState);
+        let nextY = (cy - my) / scale;
+        if (snapPointToGrid) {
+          const { stepY } = canvasEngine.getGridSteps(scale, activeTopic);
+          nextY = Math.round(nextY / stepY) * stepY;
+        }
+        if (Math.abs(nextY) < 1e-9) nextY = 0;
+        tab._trackerFractions = null;
+        tab.trackerX = typeof activeTopic.getVerticalX === "function" ? activeTopic.getVerticalX(tab.params) : 0;
+        tab.trackerY = nextY;
         hoverCurvePoint = null;
         requestRender();
         return;
@@ -4141,6 +4526,27 @@
         showLabels: alwaysShow || showLabelsAndPoint
       });
     }
+    if (typeof canvasEngine.setDetailVisibility === "function") {
+      if (activeTopic && typeof activeTopic.getLiveDetailItems === "function") {
+        const activeTab = paramTabs[activeTabIndex];
+        const liveParams = activeTopic.animated
+          ? ((activeTab && activeTab.committedParams) || committedSimParams)
+          : params;
+        const liveState = activeTopic.animated
+          ? ((activeTab && activeTab.simState) || simState)
+          : simState;
+        const liveCtx = {
+          ...getContextWithTab(activeTab),
+          allTabParams: paramTabs.map(t => t.params),
+          activeTabIndex
+        };
+        const items = activeTopic.getLiveDetailItems(liveParams, liveState, liveCtx) || [];
+        syncDetailDefaultsFromItems(items);
+      } else {
+        detailDefaultsCache = {};
+      }
+      canvasEngine.setDetailVisibility(detailVisibilityCache, detailDefaultsCache);
+    }
     if (typeof canvasEngine.clearPlacedLabels === "function") {
       canvasEngine.clearPlacedLabels();
     }
@@ -4240,6 +4646,7 @@
             multi,
             view: viewState,
             trackerX: tab.trackerX,
+            trackerY: Number.isFinite(tab.trackerY) ? tab.trackerY : 0,
             isHovered: idx === hoveredTabIndex,
             isDragging: idx === draggingTabIndex,
             hoveredHandleId: idx === hoveredTabIndex ? hoveredHandleId : null,
@@ -4264,6 +4671,7 @@
           multi,
           view: viewState,
           trackerX: activeTab ? activeTab.trackerX : 0,
+          trackerY: activeTab && Number.isFinite(activeTab.trackerY) ? activeTab.trackerY : 0,
           isHovered: activeTabIndex === hoveredTabIndex,
           isDragging: activeTabIndex === draggingTabIndex || Boolean(draggingGizmoHandleId),
           hoveredHandleId: activeTabIndex === hoveredTabIndex ? hoveredHandleId : null,
@@ -4425,6 +4833,8 @@
     if (activeTopic) {
       renderParamTabs();
       renderCanvasFormulas();
+      lastLiveValuesHTML = "";
+      updateLiveValuesOnly();
       pointEditorCtrl.position();
     }
     requestRender();

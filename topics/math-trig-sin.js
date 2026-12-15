@@ -19,7 +19,7 @@
     getFormulaLatex(p, context) {
       return T.formatWaveLatex(String.raw`\sin`, p, context);
     },
-    getLiveValuesHTML(p) {
+    getLiveDetailItems(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
       const lv = (key, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, 2, opts) : fix(p[key]));
       const omega = T.getOmega(p);
@@ -28,13 +28,19 @@
       const rangeStr = amp < 1e-9
         ? `[${lv("c")}, ${lv("c")}]`
         : `[${fix(p.c - amp)}, ${fix(p.c + amp)}]`;
-      const periodText = Math.abs(omega) >= 1e-6
+      const hasOmega = Math.abs(omega) >= 1e-6;
+      const periodText = hasOmega
         ? window.t("math.period", { T: fix((2 * Math.PI) / Math.abs(omega)) })
         : window.t("math.constantOmegaZero");
-      return `${window.t("math.amplitude", { val: ampLive })}<br>` +
-             `${T.formatFreqSummary(p)}<br>` +
-             `${periodText}<br>` +
-             `${window.t("math.range", { val: rangeStr })}`;
+      return [
+        { id: "amplitude", plottable: amp >= 1e-6, defaultVisible: true, html: window.t("math.amplitude", { val: ampLive }) },
+        ...T.formatFreqDetailItems(p),
+        { id: "period", plottable: hasOmega, defaultVisible: true, html: periodText },
+        { id: "range", plottable: false, html: window.t("math.range", { val: rangeStr }) }
+      ];
+    },
+    getLiveValuesHTML(p) {
+      return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
     },
     getDefaultTrackerX(p) {
       return T.getDefaultWaveTrackerX(p);
@@ -116,6 +122,8 @@
       }
       ctx.stroke();
       ctx.restore();
+
+      T.renderWaveDetailAnnotations(this, ctx, width, height, p, options, plotColor, "sin");
 
       const tx = this.clampTrackerX(
         options && options.trackerX !== undefined ? options.trackerX : this.getDefaultTrackerX(p)

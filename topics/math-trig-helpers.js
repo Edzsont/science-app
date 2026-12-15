@@ -95,10 +95,35 @@
     const phi = fmt(p.phi);
     const c = fmt(p.c);
 
+    if (A === 0) {
+      return String.raw`${lhs} = ${latexVal(p, "c")}`;
+    }
+
+    if (freq === 0 && phi === 0) {
+      if (fnLatex === String.raw`\sin` || fnLatex === String.raw`\tan` || fnLatex === String.raw`\arcsin` || fnLatex === String.raw`\arctan`) {
+        return String.raw`${lhs} = ${latexVal(p, "c")}`;
+      }
+      if (fnLatex === String.raw`\cos`) {
+        const aFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "A") : null;
+        const cFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "c") : null;
+        if (!aFrac && !cFrac) {
+          return String.raw`${lhs} = ${fmt(A + c)}`;
+        }
+        const outerCos = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${latexVal(p, "c", { abs: true })}`;
+        return String.raw`${lhs} = ${latexVal(p, "A")}${outerCos}`;
+      }
+    }
+
     let xTerm = "0";
     if (freq !== 0) {
       if (p.freqMode === "f") {
-        if (freq === 1) {
+        const freqFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "freq") : null;
+        const twoF = fmt(2 * freq);
+        if (!freqFrac && Number.isInteger(twoF)) {
+          if (twoF === 1) xTerm = String.raw`\pi x`;
+          else if (twoF === -1) xTerm = String.raw`-\pi x`;
+          else xTerm = String.raw`${twoF}\pi x`;
+        } else if (freq === 1) {
           xTerm = String.raw`2\pi x`;
         } else if (freq === -1) {
           xTerm = String.raw`-2\pi x`;
@@ -144,7 +169,7 @@
     return (u - nextP.phi) / nextOmega;
   }
 
-  function formatFreqSummary(p) {
+  function formatFreqDetailItems(p) {
     const omega = getOmega(p);
     const fVal = omega / (2 * Math.PI);
     const freqIsF = p && p.freqMode === "f";
@@ -162,7 +187,14 @@
     const phaseLine = window.t
       ? window.t("math.phaseRad", { phi: phiStr })
       : `Phase: φ = ${phiStr} rad`;
-    return `${freqLine}<br>${phaseLine}`;
+    return [
+      { id: "freqSummary", plottable: false, html: freqLine },
+      { id: "phase", plottable: Math.abs(omega) >= 1e-6, defaultVisible: true, html: phaseLine }
+    ];
+  }
+
+  function formatFreqSummary(p) {
+    return formatFreqDetailItems(p).map(item => item.html).join("<br>");
   }
 
   function getWaveTransformGizmo(p) {
@@ -310,6 +342,228 @@
     }
   }
 
+  function isDetailVisibleForTopic(isActive, id, defVal) {
+    if (!isActive) return false;
+    const canvasMod = window.LabCore && window.LabCore.canvas;
+    if (canvasMod && typeof canvasMod.isDetailVisible === "function") {
+      return canvasMod.isDetailVisible(id, defVal);
+    }
+    const vis = canvasMod && typeof canvasMod.getAnnotationVisibility === "function"
+      ? canvasMod.getAnnotationVisibility()
+      : { showLabels: true };
+    return vis.showLabels && defVal !== false;
+  }
+
+  function renderWaveDetailAnnotations(topic, ctx, width, height, p, options, plotColor, kind) {
+    const isActive = !options || options.isActive !== false;
+    if (!isActive) return;
+    const canvasMod = window.LabCore && window.LabCore.canvas;
+    if (!canvasMod) return;
+    const view = options && options.view;
+    const { scale, cx, cy } = canvasMod.getCoordinateMetrics(width, height, view);
+    const tc = window.getLabThemeColors ? window.getLabThemeColors() : {};
+    const distColors = window.pickLabDistinctColors
+      ? window.pickLabDistinctColors(plotColor, 2)
+      : [tc.accent || plotColor, tc.accentPoint || plotColor];
+    const ampColor = distColors[0];
+    const perColor = distColors[1] || tc.accentPoint || plotColor;
+
+    const omega = getOmega(p);
+    const hasOmega = Math.abs(omega) >= 1e-6;
+    const xPhase = hasOmega ? -p.phi / omega : 0;
+
+    if (kind === "sin" || kind === "cos") {
+      const amp = Math.abs(p.A);
+      const period = hasOmega ? (2 * Math.PI) / Math.abs(omega) : 0;
+
+      if (isDetailVisibleForTopic(isActive, "amplitude", true) && amp >= 1e-6) {
+        const yMidPy = cy - p.c * scale;
+        const yTopPy = cy - (p.c + amp) * scale;
+        const yBotPy = cy - (p.c - amp) * scale;
+
+        ctx.save();
+        ctx.strokeStyle = ampColor;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, yMidPy);
+        ctx.lineTo(width, yMidPy);
+        ctx.moveTo(0, yTopPy);
+        ctx.lineTo(width, yTopPy);
+        ctx.moveTo(0, yBotPy);
+        ctx.lineTo(width, yBotPy);
+        ctx.stroke();
+
+        // Vertical amplitude dimension bar at a crest near view center
+        const crestBase = kind === "sin"
+          ? ((p.A >= 0 ? Math.PI / 2 : -Math.PI / 2) - p.phi) / omega
+          : ((p.A >= 0 ? 0 : Math.PI) - p.phi) / omega;
+        let crestX = hasOmega ? crestBase : 0;
+        if (hasOmega && period > 1e-6) {
+          const viewCenterX = (width / 2 - cx) / scale;
+          const kShift = Math.round((viewCenterX - crestBase) / period);
+          crestX = crestBase + kShift * period;
+        }
+        const crestPx = cx + crestX * scale;
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 0.92;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(crestPx, yMidPy);
+        ctx.lineTo(crestPx, yTopPy);
+        ctx.moveTo(crestPx - 4.5, yMidPy);
+        ctx.lineTo(crestPx + 4.5, yMidPy);
+        ctx.moveTo(crestPx - 4.5, yTopPy);
+        ctx.lineTo(crestPx + 4.5, yTopPy);
+        ctx.stroke();
+        ctx.restore();
+
+        if (typeof canvasMod.drawTokenBadge === "function" && Math.abs(yMidPy - yTopPy) >= 24) {
+          canvasMod.drawTokenBadge(ctx, width, height, crestPx, (yMidPy + yTopPy) / 2, ["|A| = ", fix(amp, 2)], ampColor, {
+            align: "right",
+            valign: "middle",
+            anchorRadius: 5
+          });
+        }
+      }
+
+      if (isDetailVisibleForTopic(isActive, "period", true) && hasOmega && period * scale >= 28) {
+        const viewCenterX = (width / 2 - cx) / scale;
+        const kShift = Math.round((viewCenterX - (xPhase + period / 2)) / period);
+        const x1 = xPhase + kShift * period;
+        const x2 = x1 + period;
+        const p1x = cx + x1 * scale;
+        const p2x = cx + x2 * scale;
+        const yBarPy = cy - (p.c + amp) * scale - 18;
+
+        ctx.save();
+        ctx.strokeStyle = perColor;
+        ctx.globalAlpha = 0.4;
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(p1x, cy - p.c * scale);
+        ctx.lineTo(p1x, yBarPy);
+        ctx.moveTo(p2x, cy - p.c * scale);
+        ctx.lineTo(p2x, yBarPy);
+        ctx.stroke();
+
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 0.92;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(p1x, yBarPy);
+        ctx.lineTo(p2x, yBarPy);
+        ctx.moveTo(p1x, yBarPy - 4.5);
+        ctx.lineTo(p1x, yBarPy + 4.5);
+        ctx.moveTo(p2x, yBarPy - 4.5);
+        ctx.lineTo(p2x, yBarPy + 4.5);
+        ctx.stroke();
+        ctx.restore();
+
+        if (typeof canvasMod.drawTokenBadge === "function") {
+          canvasMod.drawTokenBadge(ctx, width, height, (p1x + p2x) / 2, yBarPy, ["T = ", fix(period, 2)], perColor, {
+            align: "center",
+            valign: "above",
+            anchorRadius: 4
+          });
+        }
+      }
+
+      if (isDetailVisibleForTopic(isActive, "phase", true) && hasOmega && typeof canvasMod.renderKeyMarker === "function") {
+        const y0 = topic.evaluateAtX(xPhase, p);
+        canvasMod.renderKeyMarker(ctx, width, height, {
+          x: xPhase,
+          y: y0,
+          guideTo: { x: xPhase, y: 0 },
+          label: `x₀ = ${fix(xPhase, 2)}`,
+          color: tc.accentPoint || plotColor,
+          align: "center",
+          valign: "below",
+          view
+        });
+      }
+      return;
+    }
+
+    if (kind === "tan") {
+      const period = hasOmega ? Math.PI / Math.abs(omega) : 0;
+      if (isDetailVisibleForTopic(isActive, "period", true) && hasOmega && period * scale >= 28) {
+        const viewCenterX = (width / 2 - cx) / scale;
+        const kShift = Math.round((viewCenterX - (xPhase + period / 2)) / period);
+        const x1 = xPhase + kShift * period;
+        const x2 = x1 + period;
+        const p1x = cx + x1 * scale;
+        const p2x = cx + x2 * scale;
+        const yBarPy = cy - p.c * scale - 44;
+
+        ctx.save();
+        ctx.strokeStyle = perColor;
+        ctx.globalAlpha = 0.4;
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(p1x, cy - p.c * scale);
+        ctx.lineTo(p1x, yBarPy);
+        ctx.moveTo(p2x, cy - p.c * scale);
+        ctx.lineTo(p2x, yBarPy);
+        ctx.stroke();
+
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 0.92;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(p1x, yBarPy);
+        ctx.lineTo(p2x, yBarPy);
+        ctx.moveTo(p1x, yBarPy - 4.5);
+        ctx.lineTo(p1x, yBarPy + 4.5);
+        ctx.moveTo(p2x, yBarPy - 4.5);
+        ctx.lineTo(p2x, yBarPy + 4.5);
+        ctx.stroke();
+        ctx.restore();
+
+        if (typeof canvasMod.drawTokenBadge === "function") {
+          canvasMod.drawTokenBadge(ctx, width, height, (p1x + p2x) / 2, yBarPy, ["T = ", fix(period, 2)], perColor, {
+            align: "center",
+            valign: "above",
+            anchorRadius: 4
+          });
+        }
+      }
+
+      if (isDetailVisibleForTopic(isActive, "phase", true) && hasOmega && typeof canvasMod.renderKeyMarker === "function") {
+        canvasMod.renderKeyMarker(ctx, width, height, {
+          x: xPhase,
+          y: p.c,
+          guideTo: { x: xPhase, y: 0 },
+          label: `(${fix(xPhase, 2)}; ${fix(p.c, 2)})`,
+          color: tc.accentPoint || plotColor,
+          align: "left",
+          valign: "below",
+          view
+        });
+      }
+      return;
+    }
+
+    if ((kind === "arcsin" || kind === "arccos" || kind === "arctan") && hasOmega) {
+      if (isDetailVisibleForTopic(isActive, "phase", true) && typeof canvasMod.renderKeyMarker === "function") {
+        const y0 = topic.evaluateAtX(xPhase, p);
+        canvasMod.renderKeyMarker(ctx, width, height, {
+          x: xPhase,
+          y: y0,
+          guideTo: { x: xPhase, y: 0 },
+          label: `(${fix(xPhase, 2)}; ${fix(y0, 2)})`,
+          color: tc.accentPoint || plotColor,
+          align: "left",
+          valign: "below",
+          view
+        });
+      }
+    }
+  }
+
   window.TrigLabHelpers = {
     getOmega,
     makeTrigSliders,
@@ -318,11 +572,14 @@
     formatWaveLatex,
     getDefaultWaveTrackerX,
     transformWaveTrackerX,
+    formatFreqDetailItems,
     formatFreqSummary,
     getWaveTransformGizmo,
     applyWaveTransformGizmo,
     resetWaveTransformAnchor,
     getDefaultWaveView,
-    renderWaveNameSign
+    renderWaveNameSign,
+    isDetailVisibleForTopic,
+    renderWaveDetailAnnotations
   };
 })();

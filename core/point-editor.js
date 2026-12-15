@@ -38,6 +38,10 @@
     );
   }
 
+  function isVerticalCurveTab(topic, tab) {
+    return Boolean(topic && tab && typeof topic.isVerticalCurve === "function" && topic.isVerticalCurve(tab.params));
+  }
+
   function getTabCoords(topic, tab) {
     if (isSimPositionEditable(topic)) {
       const simParams = tab.committedParams || tab.params;
@@ -45,6 +49,11 @@
     }
     if (isHandleCoordsEditable(topic)) {
       return topic.getEditableHandleCoords(tab.params);
+    }
+    if (isVerticalCurveTab(topic, tab)) {
+      const vx = typeof topic.getVerticalX === "function" ? topic.getVerticalX(tab.params) : 0;
+      const vy = Number.isFinite(tab.trackerY) ? tab.trackerY : 0;
+      return { x: vx, y: vy };
     }
     const tx =
       typeof topic.clampTrackerX === "function"
@@ -302,6 +311,39 @@
         );
         pointEditorX.value = tab._trackerFractions.x ? tab._trackerFractions.x.inline : formatEditorCoord(res.x);
         pointEditorY.value = tab._trackerFractions.y ? tab._trackerFractions.y.inline : formatEditorCoord(res.y);
+        pointEditorX.classList.remove("invalid");
+        pointEditorY.classList.remove("invalid");
+        state.dirtyField = null;
+        position();
+        if (deps.onRenderNeeded) deps.onRenderNeeded();
+        return true;
+      }
+
+      if (isVerticalCurveTab(activeTopic, tab)) {
+        const vx = typeof activeTopic.getVerticalX === "function" ? activeTopic.getVerticalX(tab.params) : 0;
+        if (field === "x") {
+          if (Math.abs(parsed - vx) > 1e-6) {
+            pointEditorX.classList.add("invalid");
+            return false;
+          }
+          const curY = Number.isFinite(tab.trackerY) ? tab.trackerY : 0;
+          centerViewOnPoint(vx, curY);
+          pointEditorX.value = formatEditorCoord(vx);
+          pointEditorX.classList.remove("invalid");
+          state.dirtyField = null;
+          position();
+          if (deps.onRenderNeeded) deps.onRenderNeeded();
+          return true;
+        }
+        const nextY = parsed;
+        tab.trackerY = nextY;
+        tab._trackerFractions = {
+          x: null,
+          y: Math.abs(nextY - parsed) < 1e-6 ? fieldFrac : null
+        };
+        centerViewOnPoint(vx, nextY);
+        pointEditorX.value = formatEditorCoord(vx);
+        pointEditorY.value = tab._trackerFractions.y ? tab._trackerFractions.y.inline : formatEditorCoord(nextY);
         pointEditorX.classList.remove("invalid");
         pointEditorY.classList.remove("invalid");
         state.dirtyField = null;

@@ -24,22 +24,43 @@
     return Math.min(diff, 360 - diff);
   }
 
+  function getAngleUnit(p) {
+    return p && p.angleUnit === "rad" ? "rad" : "deg";
+  }
+
+  function angleToRad(val, unit) {
+    const num = Number.isFinite(Number(val)) ? Number(val) : 0;
+    return unit === "rad" ? num : (num * Math.PI) / 180;
+  }
+
+  function radToAngle(rad, unit) {
+    return unit === "rad" ? rad : (rad * 180) / Math.PI;
+  }
+
+  function roundAngleForUnit(val, unit) {
+    const clean = Math.abs(val) < 1e-9 ? 0 : val;
+    return unit === "rad" ? Number(clean.toFixed(4)) : Number(clean.toFixed(2));
+  }
+
   function getCircleParams(p) {
+    const unit = getAngleUnit(p);
     const h = Number.isFinite(Number(p && p.h)) ? Number(p.h) : 0;
     const k = Number.isFinite(Number(p && p.k)) ? Number(p.k) : 0;
     const r = Number.isFinite(Number(p && p.r)) ? Math.max(0.1, Number(p.r)) : 4;
-    const pointAngle = Number.isFinite(Number(p && p.pointAngle)) ? normalizeDeg(Number(p.pointAngle)) : 45;
-    return { h, k, r, pointAngle };
+    const defaultAngle = unit === "rad" ? Math.PI / 4 : 45;
+    const pointAngle = Number.isFinite(Number(p && p.pointAngle)) ? Number(p.pointAngle) : defaultAngle;
+    const rad = angleToRad(pointAngle, unit);
+    const deg = (rad * 180) / Math.PI;
+    return { h, k, r, pointAngle, unit, rad, deg };
   }
 
   function getPointOnCircle(p) {
     const c = getCircleParams(p);
-    const rad = (c.pointAngle * Math.PI) / 180;
-    let x = c.h + c.r * Math.cos(rad);
-    let y = c.k + c.r * Math.sin(rad);
+    let x = c.h + c.r * Math.cos(c.rad);
+    let y = c.k + c.r * Math.sin(c.rad);
     if (Math.abs(x) < 1e-9) x = 0;
     if (Math.abs(y) < 1e-9) y = 0;
-    return { x, y, deg: c.pointAngle };
+    return { x, y, deg: c.deg, rad: c.rad };
   }
 
   function snapCoord(val, zoom) {
@@ -59,15 +80,22 @@
       : `(${varName} + ${absLatex})^2`;
   }
 
-  function formatInterceptPair(axisVal, r, isXAxis) {
-    const dist = Math.abs(axisVal);
-    if (dist > r + 1e-6) {
-      return isXAxis
-        ? window.t("math.circleNoXIntercepts")
-        : window.t("math.circleNoYIntercepts");
+  function computeCircleIntercepts(c) {
+    const xInts = [];
+    if (Math.abs(c.k) < c.r - 1e-6) {
+      const dx = Math.sqrt(Math.max(0, c.r * c.r - c.k * c.k));
+      xInts.push(c.h - dx, c.h + dx);
+    } else if (Math.abs(Math.abs(c.k) - c.r) <= 1e-6) {
+      xInts.push(c.h);
     }
-    const otherCenter = isXAxis ? "h" : "k";
-    return { dist, otherCenter };
+    const yInts = [];
+    if (Math.abs(c.h) < c.r - 1e-6) {
+      const dy = Math.sqrt(Math.max(0, c.r * c.r - c.h * c.h));
+      yInts.push(c.k - dy, c.k + dy);
+    } else if (Math.abs(Math.abs(c.h) - c.r) <= 1e-6) {
+      yInts.push(c.k);
+    }
+    return { xInts, yInts };
   }
 
   function drawCircleMarkerLabel(ctx, width, height, px, py, tokens, color, opts) {
@@ -97,8 +125,50 @@
       { id: "h", label: "h - center x", min: -12, max: 12, step: 0.25, default: 0, unit: "" },
       { id: "k", label: "k - center y", min: -12, max: 12, step: 0.25, default: 0, unit: "" },
       { id: "r", label: "r - radius", min: 0.5, max: 15, step: 0.25, default: 4, strictMin: 0.1, unit: "" },
-      { id: "pointAngle", label: "φ - point angle", min: 0, max: 360, step: 1, default: 45, strictMin: 0, strictMax: 360, unit: "°" }
+      {
+        id: "pointAngle",
+        label: "φ - point angle",
+        min: -360,
+        max: 360,
+        step: 1,
+        default: 45,
+        unit: "°",
+        unitParam: "angleUnit",
+        unitDefault: "deg",
+        enablePiInput: true,
+        formatInputValue(val, p) {
+          const utils = window.LabCore && window.LabCore.utils;
+          return utils && utils.formatAngleInputDisplay
+            ? utils.formatAngleInputDisplay(val, p, "angleUnit")
+            : String(val);
+        },
+        getPresets(p) {
+          const utils = window.LabCore && window.LabCore.utils;
+          return utils && utils.getAnglePresets ? utils.getAnglePresets(p, "angleUnit") : [];
+        },
+        getReadoutRows(p) {
+          const utils = window.LabCore && window.LabCore.utils;
+          return utils && utils.getAngleReadoutRows ? utils.getAngleReadoutRows(p, "pointAngle", "angleUnit") : [];
+        },
+        unitOptions: [
+          { label: "Degrees (°)", shortLabel: "°", value: "deg", min: -360, max: 360, step: 1 },
+          {
+            label: "Radians (rad)",
+            shortLabel: "rad",
+            value: "rad",
+            min: Number((-2 * Math.PI).toFixed(4)),
+            max: Number((2 * Math.PI).toFixed(4)),
+            step: 0.05
+          }
+        ]
+      }
     ],
+    onParamChange(p) {
+      const utils = window.LabCore && window.LabCore.utils;
+      if (utils && typeof utils.syncAngleUnitForKey === "function") {
+        utils.syncAngleUnitForKey(p, "pointAngle", "angleUnit");
+      }
+    },
     getDefaultView(width, height, pOrList) {
       const list = Array.isArray(pOrList) && pOrList.length > 0 ? pOrList : [pOrList || {}];
       let minX = -4;
@@ -146,13 +216,15 @@
       const rDesc = window.getLabParamFraction ? window.getLabParamFraction(p, "r") : null;
       const rBase = window.formatLabLatexVal ? window.formatLabLatexVal(p, "r") : String(fmtClean(c.r));
       const needsParens = Boolean(rDesc && (rDesc.isFraction || rDesc.kind === "pi")) || c.r < 0;
-      const rTerm = needsParens ? String.raw`\left(${rBase}\right)^2` : `${rBase}^2`;
+      const rTerm = !rDesc && fmtClean(c.r) === 1
+        ? "1"
+        : (needsParens ? String.raw`\left(${rBase}\right)^2` : `${rBase}^2`);
       const prefix = context && context.graphName && context.graphName.latexPrefix
         ? context.graphName.latexPrefix
         : "";
       return String.raw`${prefix}${xTerm} + ${yTerm} = ${rTerm}`;
     },
-    getLiveValuesHTML(p) {
+    getLiveDetailItems(p) {
       const c = getCircleParams(p);
       const pt = getPointOnCircle(p);
       const diam = c.r * 2;
@@ -164,38 +236,40 @@
       const hLive = lv("h", 2, c.h);
       const kLive = lv("k", 2, c.k);
       const rLive = lv("r", 2, c.r);
-      const degLive = lv("pointAngle", 1, pt.deg);
+      const degLive = c.unit === "rad" ? fixNum(pt.deg, 1) : lv("pointAngle", 1, pt.deg);
 
+      const { xInts, yInts } = computeCircleIntercepts(c);
       let xIntLine = window.t("math.circleNoXIntercepts");
-      if (Math.abs(c.k) < c.r - 1e-6) {
-        const dx = Math.sqrt(Math.max(0, c.r * c.r - c.k * c.k));
+      if (xInts.length === 2) {
         xIntLine = window.t("math.circleXInterceptsTwo", {
-          x1: fixNum(c.h - dx),
-          x2: fixNum(c.h + dx)
+          x1: fixNum(xInts[0]),
+          x2: fixNum(xInts[1])
         });
-      } else if (Math.abs(Math.abs(c.k) - c.r) <= 1e-6) {
+      } else if (xInts.length === 1) {
         xIntLine = window.t("math.circleXInterceptOne", { x: hLive });
       }
 
       let yIntLine = window.t("math.circleNoYIntercepts");
-      if (Math.abs(c.h) < c.r - 1e-6) {
-        const dy = Math.sqrt(Math.max(0, c.r * c.r - c.h * c.h));
+      if (yInts.length === 2) {
         yIntLine = window.t("math.circleYInterceptsTwo", {
-          y1: fixNum(c.k - dy),
-          y2: fixNum(c.k + dy)
+          y1: fixNum(yInts[0]),
+          y2: fixNum(yInts[1])
         });
-      } else if (Math.abs(Math.abs(c.h) - c.r) <= 1e-6) {
+      } else if (yInts.length === 1) {
         yIntLine = window.t("math.circleYInterceptOne", { y: kLive });
       }
 
       return [
-        window.t("math.circleCenter", { h: hLive, k: kLive }),
-        window.t("math.circleRadiusDiameter", { r: rLive, d: fixNum(diam) }),
-        window.t("math.circleCircumferenceArea", { c: fixNum(circ), area: fixNum(area) }),
-        window.t("math.circlePointOn", { x: fixNum(pt.x), y: fixNum(pt.y), deg: degLive }),
-        xIntLine,
-        yIntLine
-      ].join("<br>");
+        { id: "center", plottable: true, defaultVisible: true, html: window.t("math.circleCenter", { h: hLive, k: kLive }) },
+        { id: "radius", plottable: true, defaultVisible: true, html: window.t("math.circleRadiusDiameter", { r: rLive, d: fixNum(diam) }) },
+        { id: "circumferenceArea", plottable: false, html: window.t("math.circleCircumferenceArea", { c: fixNum(circ), area: fixNum(area) }) },
+        { id: "pointP", plottable: true, defaultVisible: true, html: window.t("math.circlePointOn", { x: fixNum(pt.x), y: fixNum(pt.y), deg: degLive }) },
+        { id: "xIntercepts", plottable: xInts.length > 0, defaultVisible: false, html: xIntLine },
+        { id: "yIntercepts", plottable: yInts.length > 0, defaultVisible: false, html: yIntLine }
+      ];
+    },
+    getLiveValuesHTML(p) {
+      return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
     },
     getInteractiveHandles(p) {
       const pt = getPointOnCircle(p);
@@ -205,18 +279,27 @@
     },
     dragInteractiveHandle(handleId, worldX, worldY, p, view, options) {
       const c = getCircleParams(p);
+      const utils = window.LabCore && window.LabCore.utils;
       if (handleId === "point") {
+        let tx = worldX;
+        let ty = worldY;
+        let precision = c.unit === "rad" ? 2 : 1;
         if (options && options.snapToGrid && typeof this.snapToInteractiveCurve === "function") {
           const snapped = this.snapToInteractiveCurve(worldX, worldY, p, view, { snapToGrid: true });
           if (snapped && Math.hypot(snapped.x - c.h, snapped.y - c.k) > 1e-6) {
-            const rawDeg = (Math.atan2(snapped.y - c.k, snapped.x - c.h) * 180) / Math.PI;
-            p.pointAngle = Number(normalizeDeg(rawDeg).toFixed(4));
-            return { paramsChanged: true };
+            tx = snapped.x;
+            ty = snapped.y;
+            precision = 4;
           }
         }
-        if (Math.hypot(worldX - c.h, worldY - c.k) > 1e-6) {
-          const rawDeg = (Math.atan2(worldY - c.k, worldX - c.h) * 180) / Math.PI;
-          p.pointAngle = Math.round(normalizeDeg(rawDeg) * 10) / 10;
+        if (Math.hypot(tx - c.h, ty - c.k) > 1e-6) {
+          const pointerRad = Math.atan2(ty - c.k, tx - c.h);
+          if (utils && typeof utils.computeContinuousAngleFromPointer === "function") {
+            p.pointAngle = utils.computeContinuousAngleFromPointer(c.pointAngle, c.unit, pointerRad, precision);
+          } else {
+            p.pointAngle = roundAngleForUnit(radToAngle(pointerRad, c.unit), c.unit);
+          }
+          p._dragDecimalMode = true;
           return { paramsChanged: true };
         }
       }
@@ -363,31 +446,41 @@
     },
     validateHandleX(xVal, p) {
       const c = getCircleParams(p);
+      const utils = window.LabCore && window.LabCore.utils;
       if (!Number.isFinite(xVal)) return { valid: false };
       if (Math.abs(xVal - c.h) > c.r + 1e-4) return { valid: false };
       const dx = Math.max(-c.r, Math.min(c.r, xVal - c.h));
       const dyAbs = Math.sqrt(Math.max(0, c.r * c.r - dx * dx));
-      const degUp = normalizeDeg((Math.atan2(dyAbs, dx) * 180) / Math.PI);
-      const degDown = normalizeDeg((Math.atan2(-dyAbs, dx) * 180) / Math.PI);
-      const chosen = angularDiffDeg(degUp, c.pointAngle) <= angularDiffDeg(degDown, c.pointAngle)
-        ? degUp
-        : degDown;
-      p.pointAngle = chosen;
+      const turn = c.unit === "rad" ? 2 * Math.PI : 360;
+      const candUp = radToAngle(Math.atan2(dyAbs, dx), c.unit);
+      const candDown = radToAngle(Math.atan2(-dyAbs, dx), c.unit);
+      const shiftUp = utils && utils.closestCoterminalAngle ? utils.closestCoterminalAngle(candUp, c.pointAngle, turn) : candUp;
+      const shiftDown = utils && utils.closestCoterminalAngle ? utils.closestCoterminalAngle(candDown, c.pointAngle, turn) : candDown;
+      const chosen = Math.abs(shiftUp - c.pointAngle) <= Math.abs(shiftDown - c.pointAngle)
+        ? shiftUp
+        : shiftDown;
+      p.pointAngle = roundAngleForUnit(chosen, c.unit);
+      p._dragDecimalMode = false;
       const pt = getPointOnCircle(p);
       return { valid: true, x: pt.x, y: pt.y, paramsChanged: true };
     },
     validateHandleY(yVal, p) {
       const c = getCircleParams(p);
+      const utils = window.LabCore && window.LabCore.utils;
       if (!Number.isFinite(yVal)) return { valid: false };
       if (Math.abs(yVal - c.k) > c.r + 1e-4) return { valid: false };
       const dy = Math.max(-c.r, Math.min(c.r, yVal - c.k));
       const dxAbs = Math.sqrt(Math.max(0, c.r * c.r - dy * dy));
-      const degRight = normalizeDeg((Math.atan2(dy, dxAbs) * 180) / Math.PI);
-      const degLeft = normalizeDeg((Math.atan2(dy, -dxAbs) * 180) / Math.PI);
-      const chosen = angularDiffDeg(degRight, c.pointAngle) <= angularDiffDeg(degLeft, c.pointAngle)
-        ? degRight
-        : degLeft;
-      p.pointAngle = chosen;
+      const turn = c.unit === "rad" ? 2 * Math.PI : 360;
+      const candRight = radToAngle(Math.atan2(dy, dxAbs), c.unit);
+      const candLeft = radToAngle(Math.atan2(dy, -dxAbs), c.unit);
+      const shiftRight = utils && utils.closestCoterminalAngle ? utils.closestCoterminalAngle(candRight, c.pointAngle, turn) : candRight;
+      const shiftLeft = utils && utils.closestCoterminalAngle ? utils.closestCoterminalAngle(candLeft, c.pointAngle, turn) : candLeft;
+      const chosen = Math.abs(shiftRight - c.pointAngle) <= Math.abs(shiftLeft - c.pointAngle)
+        ? shiftRight
+        : shiftLeft;
+      p.pointAngle = roundAngleForUnit(chosen, c.unit);
+      p._dragDecimalMode = false;
       const pt = getPointOnCircle(p);
       return { valid: true, x: pt.x, y: pt.y, paramsChanged: true };
     },
@@ -436,8 +529,21 @@
       const vis = canvasEngine && typeof canvasEngine.getAnnotationVisibility === "function"
         ? canvasEngine.getAnnotationVisibility()
         : { showPoint: true, showLabels: true };
+      const isDetailVis = (id, def) => {
+        if (!isActive) return false;
+        if (canvasEngine && typeof canvasEngine.isDetailVisible === "function") {
+          return canvasEngine.isDetailVisible(id, def);
+        }
+        return vis.showLabels && def !== false;
+      };
 
-      if (isActive && vis.showLabels) {
+      const showCenter = isDetailVis("center", true);
+      const showRadius = isDetailVis("radius", true);
+      const showPointP = isDetailVis("pointP", true);
+      const showXInts = isDetailVis("xIntercepts", false);
+      const showYInts = isDetailVis("yIntercepts", false);
+
+      if (showRadius) {
         // Dashed radius line from C to P(x; y)
         ctx.save();
         ctx.strokeStyle = plotColor;
@@ -469,43 +575,98 @@
       }
 
       // Center marker C(h; k)
-      const cRad = isActive ? 4.8 : 3.8;
-      ctx.save();
-      ctx.globalAlpha = isActive ? 1 : 0.74;
-      ctx.fillStyle = tc.pointHalo;
-      ctx.beginPath();
-      ctx.arc(centerPx, centerPy, cRad + 1.5, 0, Math.PI * 2);
-      ctx.fill();
+      if (!isActive || showCenter) {
+        const cRad = isActive ? 4.8 : 3.8;
+        ctx.save();
+        ctx.globalAlpha = isActive ? 1 : 0.74;
+        ctx.fillStyle = tc.pointHalo;
+        ctx.beginPath();
+        ctx.arc(centerPx, centerPy, cRad + 1.5, 0, Math.PI * 2);
+        ctx.fill();
 
-      ctx.strokeStyle = plotColor;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(centerPx, centerPy, cRad, 0, Math.PI * 2);
-      ctx.stroke();
+        ctx.strokeStyle = plotColor;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(centerPx, centerPy, cRad, 0, Math.PI * 2);
+        ctx.stroke();
 
-      ctx.fillStyle = plotColor;
-      ctx.beginPath();
-      ctx.arc(centerPx, centerPy, 2.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+        ctx.fillStyle = plotColor;
+        ctx.beginPath();
+        ctx.arc(centerPx, centerPy, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
 
-      if (isActive && vis.showLabels) {
-        const hTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "h", 2) : fixNum(c.h);
-        const kTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "k", 2) : fixNum(c.k);
-        drawCircleMarkerLabel(
-          ctx,
-          width,
-          height,
-          centerPx,
-          centerPy,
-          ["C(", hTok, "; ", kTok, ")"],
-          plotColor,
-          { align: "center", valign: "below", anchorRadius: cRad + 4 }
-        );
+        if (showCenter) {
+          const hTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "h", 2) : fixNum(c.h);
+          const kTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "k", 2) : fixNum(c.k);
+          drawCircleMarkerLabel(
+            ctx,
+            width,
+            height,
+            centerPx,
+            centerPy,
+            ["C(", hTok, "; ", kTok, ")"],
+            plotColor,
+            { align: "center", valign: "below", anchorRadius: cRad + 4 }
+          );
+        }
+      }
+
+      // Intercept markers (when checked)
+      if (canvasEngine && typeof canvasEngine.renderKeyMarker === "function") {
+        const { xInts, yInts } = computeCircleIntercepts(c);
+        if (showXInts) {
+          xInts.forEach(xi => {
+            canvasEngine.renderKeyMarker(ctx, width, height, {
+              x: xi,
+              y: 0,
+              label: `(${fixNum(xi)}; 0)`,
+              color: tc.accentPoint || plotColor,
+              align: "center",
+              valign: "below",
+              view
+            });
+          });
+        }
+        if (showYInts) {
+          yInts.forEach(yi => {
+            canvasEngine.renderKeyMarker(ctx, width, height, {
+              x: 0,
+              y: yi,
+              label: `(0; ${fixNum(yi)})`,
+              color: tc.accentPoint || plotColor,
+              align: "right",
+              valign: "middle",
+              view
+            });
+          });
+        }
+      }
+
+      // Test point angle arc at center C(h; k) -> P(x; y)
+      if (isActive && showPointP && canvasEngine && typeof canvasEngine.renderContinuousAngleArc === "function") {
+        const utils = window.LabCore && window.LabCore.utils;
+        const arcR = Math.min(34, Math.max(18, radiusPx * 0.34));
+        const labelTokens = vis.showLabels && utils && typeof utils.getAngleBadgeTokens === "function"
+          ? utils.getAngleBadgeTokens(p, "pointAngle", "φ", "angleUnit")
+          : null;
+        canvasEngine.renderContinuousAngleArc(ctx, width, height, {
+          pivotPx: centerPx,
+          pivotPy: centerPy,
+          targetPx: showRadius ? undefined : pointPx,
+          targetPy: showRadius ? undefined : pointPy,
+          rad: pt.rad,
+          arcRadius: arcR,
+          refLength: Math.min(Math.max(30, radiusPx * 0.5), arcR + 16),
+          color: plotColor,
+          drawRefRay: true,
+          arrow: true,
+          labelTokens
+        });
       }
 
       // Draggable perimeter point P(x; y) with inline editable pill
-      if (window.renderCurvePoint) {
+      if ((!isActive || showPointP) && window.renderCurvePoint) {
         window.renderCurvePoint(ctx, width, height, {
           x: pt.x,
           y: pt.y,
@@ -524,6 +685,7 @@
       if (options && options.graphName && canvasEngine && typeof canvasEngine.renderGraphNameSign === "function") {
         const tabIdx = Number.isFinite(options.tabIndex) ? options.tabIndex : 0;
         const prefDeg = normalizeDeg(135 + tabIdx * 55);
+        const pDegNorm = normalizeDeg(pt.deg);
         const placedBoxes = typeof canvasEngine.getPlacedLabels === "function"
           ? canvasEngine.getPlacedLabels()
           : [];
@@ -539,7 +701,7 @@
             const outY = Math.max(0, 36 - sy, sy - (height - 28));
             score += 4000 + (outX + outY) * 20;
           }
-          const dP = angularDiffDeg(deg, c.pointAngle);
+          const dP = angularDiffDeg(deg, pDegNorm);
           if (dP < 36) score += (36 - dP) * 35;
           const dRay = angularDiffDeg(deg, 315);
           if (dRay < 26) score += (26 - dRay) * 25;

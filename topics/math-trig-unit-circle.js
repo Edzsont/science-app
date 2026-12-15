@@ -379,15 +379,15 @@
     const canvasEngine = window.LabCore && window.LabCore.canvas;
     if (!canvasEngine || typeof canvasEngine.placeNonOverlappingLabelBox !== "function") return;
 
-    const baseFont = "600 11px monospace";
+    const baseFont = "600 13px monospace";
     ctx.save();
     ctx.font = baseFont;
     const textW = typeof canvasEngine.measureRichBadgeText === "function"
       ? canvasEngine.measureRichBadgeText(ctx, text, baseFont)
       : ctx.measureText(text).width;
-    const padX = 6;
+    const padX = 8;
     const boxW = textW + padX * 2;
-    const boxH = 19;
+    const boxH = 23;
 
     const placed = canvasEngine.placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
       align: (opts && opts.align) || "center",

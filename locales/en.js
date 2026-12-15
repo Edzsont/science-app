@@ -12,6 +12,9 @@ window.LabI18n.registerLocale("en", {
   },
   ui: {
     toggleTopicsAria: "Toggle Topics",
+    resizeSidebarAria: "Resize topics sidebar",
+    resizeInspectorAria: "Resize inspector panel",
+    resizeHandleTitle: "Drag to resize · Double-click to reset",
     themeSwitchAria: "Toggle light or dark mode",
     themeLight: "Light",
     themeDark: "Dark",
@@ -120,8 +123,11 @@ window.LabI18n.registerLocale("en", {
     pointExcludingX: "Point: ({x}; {y}) | x ≠ {vx}",
     slope: "Slope: m = {m}",
     slopeTangent: "Slope: m = tan(φ) = {m}",
+    verticalLineSlope: "Slope: undefined (vertical line)",
     inclinationAngle: "Inclination angle: φ = {deg}° ({rad} rad)",
     yIntercept: "y-intercept: (0, {y})",
+    yInterceptAll: "y-intercept: All real y",
+    noYIntercept: "No y-intercept",
     xIntercept: "x-intercept: ({x}, 0)",
     xInterceptAll: "x-intercept: All real x",
     xInterceptsAll: "x-intercepts: All real x",
@@ -185,6 +191,36 @@ window.LabI18n.registerLocale("en", {
     circleYInterceptOne: "y-intercept (tangent): (0; {y})",
     circleNoYIntercepts: "No y-intercepts",
     circleOverlay: "C({h}; {k}) | r = {r} | P({x}; {y})",
+    ellipseCenter: "Center: C({h}; {k})",
+    ellipseSemiAxes: "Semi-axes: a = {a}, b = {b} (axes: {major}, {minor})",
+    ellipseFocalEcc: "Focal distance: c = {c} | Eccentricity: ε = {ecc}",
+    ellipseFociTwo: "Foci: F₁({x1}; {y1}), F₂({x2}; {y2})",
+    ellipseFociCoincident: "Foci: F₁ = F₂ = C({h}; {k}) (circle case)",
+    ellipseAreaPerim: "Area: {area} | Perimeter ≈ {perim}",
+    ellipsePointOn: "Point P: ({x}; {y}) | φ = {deg}°",
+    ellipseOverlay: "C({h}; {k}) | a = {a}, b = {b} | P({x}; {y})",
+    parabolaOpensUp: "Opens upward (+y)",
+    parabolaOpensDown: "Opens downward (−y)",
+    parabolaOpensRight: "Opens right (+x)",
+    parabolaOpensLeft: "Opens left (−x)",
+    parabolaVertex: "Vertex: V({h}; {k})",
+    parabolaFocus: "Focus: F({x}; {y})",
+    parabolaDirectrixAxis: "Directrix: {dir} | Axis: {axis}",
+    parabolaLatusRectum: "Focal distance: p = {p} | Latus rectum: {lr}",
+    parabolaPointOn: "Point P: ({x}; {y}) | d = {d}",
+    parabolaDegenerateVertical: "Degenerate double line (p = 0): x = {h}",
+    parabolaDegenerateHorizontal: "Degenerate double line (p = 0): y = {k}",
+    parabolaOverlay: "V({h}; {k}) | p = {p} | P({x}; {y})",
+    hyperbolaOrientHoriz: "Transverse axis: horizontal (left/right branches)",
+    hyperbolaOrientVert: "Transverse axis: vertical (upper/lower branches)",
+    hyperbolaCenter: "Center: C({h}; {k})",
+    hyperbolaAxes: "Semi-axes: a = {a}, b = {b} (transverse {trans}, conjugate {conj})",
+    hyperbolaFocalEcc: "Focal distance: c = {c} | Eccentricity: ε = {ecc}",
+    hyperbolaVertices: "Vertices: V₁({x1}; {y1}), V₂({x2}; {y2})",
+    hyperbolaFoci: "Foci: F₁({x1}; {y1}), F₂({x2}; {y2})",
+    hyperbolaAsymptotes: "Asymptotes: {expr}",
+    hyperbolaPointOn: "Point P: ({x}; {y}) | s = {s}",
+    hyperbolaOverlay: "C({h}; {k}) | a = {a}, b = {b} | P({x}; {y})",
     vectorComponents: "Components: {name} = ({vx}; {vy})",
     vectorStart: "Start point: P₀ = ({x}; {y})",
     vectorEnd: "End point: P₁ = ({x}; {y})",
@@ -232,7 +268,10 @@ window.LabI18n.registerLocale("en", {
     deltaXMarker: "Δx = {val} m",
     cyclotronCenterMarker: "C ({x}; {y})",
     cyclotronRadiusMarker: "r_c = {val} m",
-    maxDispMarker: "d_max = {val} m"
+    maxDispMarker: "d_max = {val} m",
+    startSummary: "Start: P₀({x}; {y})",
+    flightTimeMarker: "t = {val} s",
+    maxDispSummary: "Max displacement: d_max = {val} m"
   },
   topics: {
     "linear-explorer": {
@@ -295,6 +334,52 @@ window.LabI18n.registerLocale("en", {
         k: "k - center y",
         r: "r - radius",
         pointAngle: "φ - point angle"
+      }
+    },
+    "ellipse-explorer": {
+      title: "Ellipse",
+      description: "Drag center C(h; k), semi-axis handles a and b, foci, or point P(x; y) on the ellipse to explore (x − h)²/a² + (y − k)²/b² = 1, foci, eccentricity, and intercepts.",
+      sliders: {
+        h: "h - center x",
+        k: "k - center y",
+        a: "a - x semi-axis",
+        b: "b - y semi-axis",
+        f1x: "F₁ₓ - focus 1 x",
+        f1y: "F₁ᵧ - focus 1 y",
+        f2x: "F₂ₓ - focus 2 x",
+        f2y: "F₂ᵧ - focus 2 y",
+        pointAngle: "φ - parameter angle"
+      }
+    },
+    "parabola-explorer": {
+      title: "Parabola",
+      description: "Drag vertex V(h; k), focus F, focal distance p, or point P(x; y) on the parabola to explore y = 1/(2p)(x − h)² + k and x = 1/(2p)(y − k)² + h, focus, and directrix.",
+      sliders: {
+        orientation: "axis orientation",
+        h: "h - vertex x",
+        k: "k - vertex y",
+        p: "p - focus-directrix distance",
+        fx: "Fₓ - focus x",
+        fy: "Fᵧ - focus y",
+        branch: "active branch",
+        pointD: "d - focus/directrix distance"
+      }
+    },
+    "hyperbola-explorer": {
+      title: "Hyperbola",
+      description: "Drag center C(h; k), semi-axis handles a and b, foci, or point P(x; y) on either branch to explore hyperbolas, vertices, foci, eccentricity, and asymptotes.",
+      sliders: {
+        orientation: "transverse axis",
+        h: "h - center x",
+        k: "k - center y",
+        a: "a - x semi-axis",
+        b: "b - y semi-axis",
+        f1x: "F₁ₓ - focus 1 x",
+        f1y: "F₁ᵧ - focus 1 y",
+        f2x: "F₂ₓ - focus 2 x",
+        f2y: "F₂ᵧ - focus 2 y",
+        branch: "active branch",
+        pointS: "s - branch parameter"
       }
     },
     "vector-explorer": {

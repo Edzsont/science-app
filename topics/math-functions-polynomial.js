@@ -35,15 +35,21 @@ window.registerTopic({
     const b = fmt(p.b);
     const c = fmt(p.c);
 
+    if (a === 0) {
+      return String.raw`${fnCall} = ${ltx("c")}`;
+    }
+
     const coeffA = a === 1 ? "" : a === -1 ? "-" : ltx("a");
     const expSuffix = n === 1 ? "" : `^{${n}}`;
     const baseTerm = b === 0
       ? (n === 1 ? "x" : `x${expSuffix}`)
-      : `(x ${b >= 0 ? "+" : "-"} ${ltx("b", { abs: true })})${expSuffix}`;
+      : (n === 1 && coeffA === ""
+        ? `x ${b >= 0 ? "+" : "-"} ${ltx("b", { abs: true })}`
+        : `(x ${b >= 0 ? "+" : "-"} ${ltx("b", { abs: true })})${expSuffix}`);
     const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${ltx("c", { abs: true })}`;
     return String.raw`${fnCall} = ${coeffA}${baseTerm}${outer}`;
   },
-  getLiveValuesHTML(p) {
+  getLiveDetailItems(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
     const live = (key, d, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, d, opts) : fix(p[key]));
     const n = Math.max(1, Math.round(p.n));
@@ -63,14 +69,17 @@ window.registerTopic({
       const rootText = Math.abs(p.c) < 1e-6
         ? window.t("math.xInterceptsAll")
         : window.t("math.noRealRoots");
-      return `${window.t("math.constantLineA0")}<br>` +
-             `y = ${vyHtml}<br>` +
-             `${rootText}<br>` +
-             `${window.t("math.yIntercept", { y: vyHtml })}`;
+      return [
+        { id: "constant", plottable: false, html: window.t("math.constantLineA0") },
+        { id: "constY", plottable: false, html: `y = ${vyHtml}` },
+        { id: "roots", plottable: false, html: rootText },
+        { id: "yIntercept", plottable: true, defaultVisible: false, html: window.t("math.yIntercept", { y: vyHtml }) }
+      ];
     }
 
     const rhs = -p.c / p.a;
     let rootsText = window.t("math.noRealRoots");
+    let hasRoots = false;
     if (n % 2 === 0) {
       if (rhs > 1e-9) {
         const delta = Math.pow(rhs, 1 / n);
@@ -78,19 +87,27 @@ window.registerTopic({
           r1: fix(vx - delta),
           r2: fix(vx + delta)
         });
+        hasRoots = true;
       } else if (Math.abs(rhs) <= 1e-9) {
         rootsText = window.t("math.multiplicityRoot", { n, x: vxHtml });
+        hasRoots = true;
       }
     } else {
       const sign = rhs < 0 ? -1 : 1;
       const root = vx + sign * Math.pow(Math.abs(rhs), 1 / n);
       rootsText = window.t("math.realRoot", { x: fix(root) });
+      hasRoots = true;
     }
 
-    return `${window.t("math.degreeSummary", { n, parity })}<br>` +
-           `${keyLine}<br>` +
-           `${rootsText}<br>` +
-           `${window.t("math.yIntercept", { y: yIntHtml })}`;
+    return [
+      { id: "degree", plottable: false, html: window.t("math.degreeSummary", { n, parity }) },
+      { id: "keyPoint", plottable: true, defaultVisible: true, html: keyLine },
+      { id: "roots", plottable: hasRoots, defaultVisible: false, html: rootsText },
+      { id: "yIntercept", plottable: true, defaultVisible: false, html: window.t("math.yIntercept", { y: yIntHtml }) }
+    ];
+  },
+  getLiveValuesHTML(p) {
+    return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
   },
   getDefaultTrackerX(p) {
     return -p.b;
@@ -200,6 +217,92 @@ window.registerTopic({
     ctx.stroke();
     ctx.restore();
 
+    const canvasEngine = window.LabCore && window.LabCore.canvas;
+    const vis = canvasEngine && typeof canvasEngine.getAnnotationVisibility === "function"
+      ? canvasEngine.getAnnotationVisibility()
+      : { showPoint: true, showLabels: true };
+    const isDetailVis = (id, def) => {
+      if (!isActive) return false;
+      if (canvasEngine && typeof canvasEngine.isDetailVisible === "function") {
+        return canvasEngine.isDetailVisible(id, def);
+      }
+      return vis.showLabels && def !== false;
+    };
+    const tc = window.getLabThemeColors();
+    const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const n = Math.max(1, Math.round(p.n));
+    const nonDegenerate = Math.abs(p.a) >= 1e-6;
+
+    if (canvasEngine && typeof canvasEngine.renderKeyMarker === "function") {
+      if (nonDegenerate && isDetailVis("keyPoint", true)) {
+        const vxTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "b", 2, { negate: true }) : fix(-p.b);
+        const vyTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "c", 2) : fix(p.c);
+        const prefix = n % 2 === 0 && n > 1 ? "V(" : "(";
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: -p.b,
+          y: p.c,
+          label: [prefix, vxTok, "; ", vyTok, ")"],
+          color: tc.accentPoint || plotColor,
+          align: "center",
+          valign: "below",
+          view
+        });
+      }
+      if (nonDegenerate && isDetailVis("roots", false)) {
+        const rhs = -p.c / p.a;
+        if (n % 2 === 0) {
+          if (rhs > 1e-9) {
+            const delta = Math.pow(rhs, 1 / n);
+            [-p.b - delta, -p.b + delta].forEach(rx => {
+              canvasEngine.renderKeyMarker(ctx, width, height, {
+                x: rx,
+                y: 0,
+                label: `(${fix(rx)}; 0)`,
+                color: tc.accentPoint || plotColor,
+                align: "center",
+                valign: "below",
+                view
+              });
+            });
+          } else if (Math.abs(rhs) <= 1e-9) {
+            canvasEngine.renderKeyMarker(ctx, width, height, {
+              x: -p.b,
+              y: 0,
+              label: `(${fix(-p.b)}; 0)`,
+              color: tc.accentPoint || plotColor,
+              align: "center",
+              valign: "below",
+              view
+            });
+          }
+        } else {
+          const sign = rhs < 0 ? -1 : 1;
+          const rx = -p.b + sign * Math.pow(Math.abs(rhs), 1 / n);
+          canvasEngine.renderKeyMarker(ctx, width, height, {
+            x: rx,
+            y: 0,
+            label: `(${fix(rx)}; 0)`,
+            color: tc.accentPoint || plotColor,
+            align: "center",
+            valign: "below",
+            view
+          });
+        }
+      }
+      if (isDetailVis("yIntercept", false)) {
+        const yInt = p.a * Math.pow(p.b, n) + p.c;
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: 0,
+          y: yInt,
+          label: `(0; ${fix(yInt)})`,
+          color: tc.accentPoint || plotColor,
+          align: "right",
+          valign: "middle",
+          view
+        });
+      }
+    }
+
     const tx = this.clampTrackerX(
       options && options.trackerX !== undefined ? options.trackerX : this.getDefaultTrackerX(p)
     );
@@ -241,7 +344,6 @@ window.registerTopic({
       }
     }
 
-    const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
     return window.t("math.pointReadout", { x: fix(tx), y: fix(ty) });
   },
   render(ctx, width, height, p, _simState, view) {

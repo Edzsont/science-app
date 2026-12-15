@@ -26,6 +26,10 @@ window.registerTopic({
     const b = fmt(p.b);
     const c = fmt(p.c);
 
+    if (a === 0) {
+      return String.raw`${fnCall} = ${ltx("c")}`;
+    }
+
     const coeffA = a === 1 ? "" : a === -1 ? "-" : ltx("a");
     const quadTerm = b === 0
       ? "x^2"
@@ -33,7 +37,7 @@ window.registerTopic({
     const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${ltx("c", { abs: true })}`;
     return String.raw`${fnCall} = ${coeffA}${quadTerm}${outer}`;
   },
-  getLiveValuesHTML(p) {
+  getLiveDetailItems(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
     const live = (key, d, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, d, opts) : fix(p[key]));
     const vx = -p.b;
@@ -46,27 +50,37 @@ window.registerTopic({
       const rootText = Math.abs(p.c) < 1e-6
         ? window.t("math.xInterceptsAll")
         : window.t("math.noRealRoots");
-      return `${window.t("math.constantLineA0")}<br>` +
-             `y = ${vyHtml}<br>` +
-             `${rootText}<br>` +
-             `${window.t("math.yIntercept", { y: vyHtml })}`;
+      return [
+        { id: "constant", plottable: false, html: window.t("math.constantLineA0") },
+        { id: "constY", plottable: false, html: `y = ${vyHtml}` },
+        { id: "roots", plottable: false, html: rootText },
+        { id: "yIntercept", plottable: true, defaultVisible: false, html: window.t("math.yIntercept", { y: vyHtml }) }
+      ];
     }
 
     const rhs = -p.c / p.a;
     let rootsText = window.t("math.noRealRoots");
+    let hasRoots = false;
     if (rhs > 1e-9) {
       const delta = Math.sqrt(rhs);
       const r1 = vx - delta;
       const r2 = vx + delta;
       rootsText = window.t("math.rootsTwo", { r1: fix(r1), r2: fix(r2) });
+      hasRoots = true;
     } else if (Math.abs(rhs) <= 1e-9) {
       rootsText = window.t("math.doubleRoot", { x: vxHtml });
+      hasRoots = true;
     }
 
-    return `${window.t("math.vertex", { vx: vxHtml, vy: vyHtml })}<br>` +
-           `${window.t("math.axisOfSymmetry", { vx: vxHtml })}<br>` +
-           `${rootsText}<br>` +
-           `${window.t("math.yIntercept", { y: yIntHtml })}`;
+    return [
+      { id: "vertex", plottable: true, defaultVisible: true, html: window.t("math.vertex", { vx: vxHtml, vy: vyHtml }) },
+      { id: "axisOfSymmetry", plottable: true, defaultVisible: true, html: window.t("math.axisOfSymmetry", { vx: vxHtml }) },
+      { id: "roots", plottable: hasRoots, defaultVisible: false, html: rootsText },
+      { id: "yIntercept", plottable: true, defaultVisible: false, html: window.t("math.yIntercept", { y: yIntHtml }) }
+    ];
+  },
+  getLiveValuesHTML(p) {
+    return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
   },
   getDefaultTrackerX(p) {
     return -p.b;
@@ -160,6 +174,25 @@ window.registerTopic({
 
     const plotColor = (p && p.plotColor) || this.defaultColor;
 
+    const canvasEngine = window.LabCore && window.LabCore.canvas;
+    const vis = canvasEngine && typeof canvasEngine.getAnnotationVisibility === "function"
+      ? canvasEngine.getAnnotationVisibility()
+      : { showPoint: true, showLabels: true };
+    const isDetailVis = (id, def) => {
+      if (!isActive) return false;
+      if (canvasEngine && typeof canvasEngine.isDetailVisible === "function") {
+        return canvasEngine.isDetailVisible(id, def);
+      }
+      return vis.showLabels && def !== false;
+    };
+    const tc = window.getLabThemeColors();
+    const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const nonDegenerate = Math.abs(p.a) >= 1e-6;
+
+    if (nonDegenerate && isDetailVis("axisOfSymmetry", true) && window.renderAsymptotes) {
+      window.renderAsymptotes(ctx, width, height, view, { vertical: [-p.b] });
+    }
+
     // Plot Parabola: f(x) = a(x + b)^2 + c
     ctx.save();
     ctx.strokeStyle = plotColor;
@@ -176,6 +209,61 @@ window.registerTopic({
     }
     ctx.stroke();
     ctx.restore();
+
+    if (canvasEngine && typeof canvasEngine.renderKeyMarker === "function") {
+      if (nonDegenerate && isDetailVis("vertex", true)) {
+        const vxTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "b", 2, { negate: true }) : fix(-p.b);
+        const vyTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "c", 2) : fix(p.c);
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: -p.b,
+          y: p.c,
+          label: ["V(", vxTok, "; ", vyTok, ")"],
+          color: tc.accentPoint || plotColor,
+          align: "center",
+          valign: p.a >= 0 ? "below" : "above",
+          view
+        });
+      }
+      if (nonDegenerate && isDetailVis("roots", false)) {
+        const rhs = -p.c / p.a;
+        if (rhs > 1e-9) {
+          const delta = Math.sqrt(rhs);
+          [-p.b - delta, -p.b + delta].forEach(rx => {
+            canvasEngine.renderKeyMarker(ctx, width, height, {
+              x: rx,
+              y: 0,
+              label: `(${fix(rx)}; 0)`,
+              color: tc.accentPoint || plotColor,
+              align: "center",
+              valign: "below",
+              view
+            });
+          });
+        } else if (Math.abs(rhs) <= 1e-9) {
+          canvasEngine.renderKeyMarker(ctx, width, height, {
+            x: -p.b,
+            y: 0,
+            label: `(${fix(-p.b)}; 0)`,
+            color: tc.accentPoint || plotColor,
+            align: "center",
+            valign: "below",
+            view
+          });
+        }
+      }
+      if (isDetailVis("yIntercept", false)) {
+        const yInt = p.a * p.b * p.b + p.c;
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: 0,
+          y: yInt,
+          label: `(0; ${fix(yInt)})`,
+          color: tc.accentPoint || plotColor,
+          align: "right",
+          valign: "middle",
+          view
+        });
+      }
+    }
 
     const tx = this.clampTrackerX(
       options && options.trackerX !== undefined ? options.trackerX : this.getDefaultTrackerX(p)
@@ -218,7 +306,6 @@ window.registerTopic({
       }
     }
 
-    const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
     return window.t("math.pointReadout", { x: fix(tx), y: fix(ty) });
   },
   render(ctx, width, height, p, _simState, view) {

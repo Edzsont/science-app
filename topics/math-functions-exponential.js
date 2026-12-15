@@ -31,6 +31,19 @@ window.registerTopic({
     const b = fmt(p.b);
     const c = fmt(p.c);
 
+    if (a === 0) {
+      return String.raw`${fnCall} = ${ltx("c")}`;
+    }
+    if (d === 1) {
+      const aFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "a") : null;
+      const cFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "c") : null;
+      if (!aFrac && !cFrac) {
+        return String.raw`${fnCall} = ${fmt(a + c)}`;
+      }
+      const outerD1 = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${ltx("c", { abs: true })}`;
+      return String.raw`${fnCall} = ${ltx("a")}${outerD1}`;
+    }
+
     const dDesc = window.getLabParamFraction ? window.getLabParamFraction(p, "d") : null;
     const rawDLatex = dDesc && Math.abs(p.d - dDesc.value) < 1e-6 ? dDesc.latex : String(d);
     const wrapBase = (dDesc && (dDesc.isFraction || (dDesc.kind === "pi" && dDesc.num > 1))) || d < 0;
@@ -41,7 +54,7 @@ window.registerTopic({
     const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${ltx("c", { abs: true })}`;
     return String.raw`${fnCall} = ${coeffA}${baseLatex}^{${expStr}}${outer}`;
   },
-  getLiveValuesHTML(p) {
+  getLiveDetailItems(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
     const live = (key, d, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, d, opts) : fix(p[key]));
     const d = Math.max(1e-4, p.d);
@@ -58,18 +71,25 @@ window.registerTopic({
       : `{${cHtml}}`;
 
     let xIntText = window.t("math.noXIntercept");
+    let hasXInt = false;
     if (Math.abs(p.a) >= 1e-6 && Math.abs(d - 1) >= 1e-6 && -p.c / p.a > 1e-12) {
       const xInt = Math.log(-p.c / p.a) / Math.log(d) - p.b;
       xIntText = window.t("math.xIntercept", { x: fix(xInt) });
+      hasXInt = true;
     }
     const yInt = p.a * Math.pow(d, p.b) + p.c;
 
-    return `${window.t("math.horizontalAsymptote", { y: cHtml })}<br>` +
-           `${window.t("math.domain", { val: "(-∞, +∞)" })}<br>` +
-           `${window.t("math.range", { val: rangeText })}<br>` +
-           `${behavior}<br>` +
-           `${xIntText}<br>` +
-           `${window.t("math.yIntercept", { y: fix(yInt) })}`;
+    return [
+      { id: "horizAsymptote", plottable: true, defaultVisible: true, html: window.t("math.horizontalAsymptote", { y: cHtml }) },
+      { id: "domain", plottable: false, html: window.t("math.domain", { val: "(-∞, +∞)" }) },
+      { id: "range", plottable: false, html: window.t("math.range", { val: rangeText }) },
+      { id: "behavior", plottable: false, html: behavior },
+      { id: "xIntercept", plottable: hasXInt, defaultVisible: false, html: xIntText },
+      { id: "yIntercept", plottable: true, defaultVisible: false, html: window.t("math.yIntercept", { y: fix(yInt) }) }
+    ];
+  },
+  getLiveValuesHTML(p) {
+    return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
   },
   getDefaultTrackerX(p) {
     return -p.b;
@@ -165,7 +185,22 @@ window.registerTopic({
     const isDragging = Boolean(options && options.isDragging);
     const plotColor = (p && p.plotColor) || this.defaultColor;
 
-    if (window.renderAsymptotes) {
+    const canvasEngine = window.LabCore && window.LabCore.canvas;
+    const vis = canvasEngine && typeof canvasEngine.getAnnotationVisibility === "function"
+      ? canvasEngine.getAnnotationVisibility()
+      : { showPoint: true, showLabels: true };
+    const isDetailVis = (id, def) => {
+      if (!isActive) return false;
+      if (canvasEngine && typeof canvasEngine.isDetailVisible === "function") {
+        return canvasEngine.isDetailVisible(id, def);
+      }
+      return vis.showLabels && def !== false;
+    };
+    const tc = window.getLabThemeColors();
+    const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const d = Math.max(1e-4, p.d);
+
+    if (isDetailVis("horizAsymptote", true) && window.renderAsymptotes) {
       window.renderAsymptotes(ctx, width, height, view, { horizontal: [p.c] });
     }
 
@@ -184,6 +219,33 @@ window.registerTopic({
     }
     ctx.stroke();
     ctx.restore();
+
+    if (canvasEngine && typeof canvasEngine.renderKeyMarker === "function") {
+      if (isDetailVis("xIntercept", false) && Math.abs(p.a) >= 1e-6 && Math.abs(d - 1) >= 1e-6 && -p.c / p.a > 1e-12) {
+        const xInt = Math.log(-p.c / p.a) / Math.log(d) - p.b;
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: xInt,
+          y: 0,
+          label: `(${fix(xInt)}; 0)`,
+          color: tc.accentPoint || plotColor,
+          align: "center",
+          valign: "below",
+          view
+        });
+      }
+      if (isDetailVis("yIntercept", false)) {
+        const yInt = p.a * Math.pow(d, p.b) + p.c;
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: 0,
+          y: yInt,
+          label: `(0; ${fix(yInt)})`,
+          color: tc.accentPoint || plotColor,
+          align: "right",
+          valign: "middle",
+          view
+        });
+      }
+    }
 
     const tx = this.clampTrackerX(
       options && options.trackerX !== undefined ? options.trackerX : this.getDefaultTrackerX(p)
@@ -226,7 +288,6 @@ window.registerTopic({
       }
     }
 
-    const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
     return window.t("math.pointReadout", { x: fix(tx), y: fix(ty) });
   },
   render(ctx, width, height, p, _simState, view) {

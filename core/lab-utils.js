@@ -527,6 +527,83 @@
     return getThemeColors().presetPlots.slice();
   }
 
+  function hexToRgb(hex) {
+    const clean = String(hex || "").trim().replace(/^#/, "");
+    if (/^[0-9a-f]{3}$/i.test(clean)) {
+      return [
+        parseInt(clean[0] + clean[0], 16),
+        parseInt(clean[1] + clean[1], 16),
+        parseInt(clean[2] + clean[2], 16)
+      ];
+    }
+    if (/^[0-9a-f]{6}$/i.test(clean)) {
+      return [
+        parseInt(clean.slice(0, 2), 16),
+        parseInt(clean.slice(2, 4), 16),
+        parseInt(clean.slice(4, 6), 16)
+      ];
+    }
+    return null;
+  }
+
+  function colorDistanceSq(hexA, hexB) {
+    const a = hexToRgb(hexA);
+    const b = hexToRgb(hexB);
+    if (!a || !b) return String(hexA).toLowerCase() === String(hexB).toLowerCase() ? 0 : 999999;
+    const dr = a[0] - b[0];
+    const dg = a[1] - b[1];
+    const db = a[2] - b[2];
+    return dr * dr + dg * dg + db * db;
+  }
+
+  function pickDistinctPlotColors(excludeHex, count) {
+    const tc = getThemeColors();
+    const candidates = [];
+    const pushUnique = (hex) => {
+      if (!hex) return;
+      const norm = String(hex).trim();
+      if (!norm) return;
+      if (!candidates.some(c => c.toLowerCase() === norm.toLowerCase())) {
+        candidates.push(norm);
+      }
+    };
+    (tc.presetPlots || []).forEach(pushUnique);
+    pushUnique(tc.accent);
+    pushUnique(tc.accentPoint);
+
+    const chosen = [];
+    const avoid = excludeHex ? [String(excludeHex).trim()] : [];
+    const needed = Math.max(1, Number(count) || 1);
+
+    for (let i = 0; i < needed; i++) {
+      let best = null;
+      let bestMinDist = -1;
+      for (let j = 0; j < candidates.length; j++) {
+        const cand = candidates[j];
+        if (avoid.some(a => a.toLowerCase() === cand.toLowerCase())) continue;
+        let minDist = Infinity;
+        for (let k = 0; k < avoid.length; k++) {
+          const d = colorDistanceSq(cand, avoid[k]);
+          if (d < minDist) minDist = d;
+        }
+        // Threshold to avoid near-identical hues (e.g. cyan vs azure) when another hue is free
+        const effectiveDist = minDist < 6500 ? minDist * 0.5 : minDist;
+        if (effectiveDist > bestMinDist) {
+          bestMinDist = effectiveDist;
+          best = cand;
+        }
+      }
+      if (!best && candidates.length > 0) {
+        best = candidates[i % candidates.length];
+      }
+      if (best) {
+        chosen.push(best);
+        avoid.push(best);
+      }
+    }
+    return chosen;
+  }
+
   function renderMathTo(el, latex) {
     if (!el) return;
     const rows = (Array.isArray(latex) ? latex : String(latex || "").split(/\r?\n/))
@@ -617,6 +694,9 @@
     function: ["f", "g", "h", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w"],
     line: ["e", "f", "g", "h", "k", "l", "m", "n", "p", "q", "r", "s", "t"],
     circle: ["c", "d", "e", "f", "g", "h", "k", "l", "m", "n", "p", "q"],
+    ellipse: ["e", "f", "g", "h", "k", "l", "m", "n", "p", "q"],
+    parabola: ["q", "r", "s", "t", "u", "v", "w", "k", "l", "m", "n"],
+    hyperbola: ["h", "k", "l", "m", "n", "p", "q", "r", "s", "t"],
     vector: ["a", "b", "c", "d", "e", "f", "g", "h", "k", "l", "m", "n", "p", "q"]
   };
 
@@ -651,6 +731,9 @@
       return "line";
     }
     if (topic.id === "circle-explorer") return "circle";
+    if (topic.id === "ellipse-explorer") return "ellipse";
+    if (topic.id === "parabola-explorer") return "parabola";
+    if (topic.id === "hyperbola-explorer") return "hyperbola";
     if (topic.id === "vector-explorer") return "vector";
     if (topic.animated) return "sim";
     return "function";
@@ -804,6 +887,322 @@
     };
   }
 
+  function gcdInt(a, b) {
+    let x = Math.abs(Math.round(a));
+    let y = Math.abs(Math.round(b));
+    while (y !== 0) {
+      const rem = x % y;
+      x = y;
+      y = rem;
+    }
+    return x || 1;
+  }
+
+  function normalizeDeg(deg) {
+    if (!Number.isFinite(deg)) return 0;
+    let d = deg % 360;
+    if (d < 0) d += 360;
+    if (Math.abs(d - 360) < 1e-7) d = 0;
+    return d;
+  }
+
+  function normalizeRad(rad) {
+    if (!Number.isFinite(rad)) return 0;
+    const twoPi = 2 * Math.PI;
+    let r = rad % twoPi;
+    if (r < 0) r += twoPi;
+    if (Math.abs(r - twoPi) < 1e-7) r = 0;
+    return r;
+  }
+
+  function computeContinuousDeltaRad(prevRad, pointerRad) {
+    const p = Number.isFinite(prevRad) ? prevRad : 0;
+    const q = Number.isFinite(pointerRad) ? pointerRad : 0;
+    return Math.atan2(Math.sin(q - p), Math.cos(q - p));
+  }
+
+  function computeContinuousAngleFromPointer(curValue, unit, pointerRad, precision) {
+    const isRad = unit === "rad";
+    const cur = Number.isFinite(Number(curValue)) ? Number(curValue) : 0;
+    const prevRad = isRad ? cur : (cur * Math.PI) / 180;
+    const delta = computeContinuousDeltaRad(prevRad, pointerRad);
+    let nextRad = prevRad + delta;
+    if (Math.abs(nextRad) < 1e-4) nextRad = 0;
+    if (isRad) {
+      const dec = precision !== undefined ? precision : 2;
+      const factor = Math.pow(10, dec);
+      return Number((Math.round(nextRad * factor) / factor).toFixed(dec));
+    }
+    const nextDeg = (nextRad * 180) / Math.PI;
+    const dec = precision !== undefined ? precision : 1;
+    const factor = Math.pow(10, dec);
+    return Number((Math.round(nextDeg * factor) / factor).toFixed(dec));
+  }
+
+  function closestCoterminalAngle(candidateVal, referenceVal, turn) {
+    const t = turn || 360;
+    const cand = Number.isFinite(candidateVal) ? candidateVal : 0;
+    const ref = Number.isFinite(referenceVal) ? referenceVal : 0;
+    const shifted = cand + Math.round((ref - cand) / t) * t;
+    return Math.abs(shifted) < 1e-9 ? 0 : shifted;
+  }
+
+  function syncAngleUnitForKey(p, key, unitKey) {
+    if (!p) return false;
+    const uKey = unitKey || "angleUnit";
+    const lastKey = `_lastAngleUnit_${key}`;
+    const curUnit = p[uKey] === "rad" ? "rad" : "deg";
+    if (p[lastKey] === undefined) {
+      p[lastKey] = curUnit;
+      if (uKey === "angleUnit") p._lastAngleUnit = curUnit;
+      return false;
+    }
+    if (curUnit !== p[lastKey]) {
+      const val = Number(p[key]);
+      const safeVal = Number.isFinite(val) ? val : 0;
+      if (curUnit === "rad") {
+        const radVal = (safeVal * Math.PI) / 180;
+        p[key] = Math.abs(radVal) < 1e-9 ? 0 : Number(radVal.toFixed(6));
+      } else {
+        const degVal = (safeVal * 180) / Math.PI;
+        p[key] = Math.abs(degVal) < 1e-9 ? 0 : Number(degVal.toFixed(2));
+      }
+      p[lastKey] = curUnit;
+      if (uKey === "angleUnit") p._lastAngleUnit = curUnit;
+      p._dragDecimalMode = false;
+      return true;
+    }
+    return false;
+  }
+
+  function getRationalPiDescriptor(rad, tolerance) {
+    if (!Number.isFinite(rad)) return null;
+    const tol = tolerance !== undefined ? tolerance : 5e-5;
+    if (Math.abs(rad) <= tol) {
+      return {
+        isZero: true,
+        isFraction: false,
+        sign: "",
+        num: 0,
+        den: 1,
+        numText: "0",
+        denText: "",
+        inline: "0"
+      };
+    }
+
+    const nearest = Math.round((rad / Math.PI) * 12);
+    if (nearest === 0) return null;
+    if (Math.abs(rad - (nearest * Math.PI) / 12) > tol) return null;
+
+    const g = gcdInt(nearest, 12);
+    const n = nearest / g;
+    const den = 12 / g;
+    const sign = n < 0 ? "-" : "";
+    const absN = Math.abs(n);
+    const numText = absN === 1 ? "π" : `${absN}π`;
+    const denText = den > 1 ? String(den) : "";
+    const isFraction = den > 1;
+    const inline = isFraction ? `${sign}${numText}/${denText}` : `${sign}${numText}`;
+    return {
+      isZero: false,
+      isFraction,
+      sign,
+      num: absN,
+      den,
+      numText,
+      denText,
+      inline
+    };
+  }
+
+  function makePiPreset(num, den) {
+    const value = Number(((num * Math.PI) / den).toPrecision(8));
+    const desc = getRationalPiDescriptor(value, 5e-5);
+    return {
+      label: desc ? desc.inline : "",
+      value,
+      fraction: desc && desc.isFraction
+        ? { sign: desc.sign, num: desc.numText, den: desc.denText }
+        : null
+    };
+  }
+
+  function getAnglePresets(p, unitKey) {
+    const unit = p && p[unitKey || "angleUnit"] === "rad" ? "rad" : "deg";
+    if (unit !== "rad") return [];
+    return [
+      makePiPreset(-1, 1),
+      makePiPreset(-1, 2),
+      makePiPreset(1, 6),
+      makePiPreset(1, 4),
+      makePiPreset(1, 3),
+      makePiPreset(1, 2),
+      makePiPreset(1, 1),
+      makePiPreset(3, 2),
+      makePiPreset(2, 1)
+    ];
+  }
+
+  function formatExactAngleEcho(val) {
+    if (!Number.isFinite(val)) return "0";
+    if (Math.abs(val) < 1e-7) return "0";
+    const rounded = Number(val.toFixed(6));
+    if (Object.is(rounded, -0) || rounded === 0) return "0";
+    return String(rounded);
+  }
+
+  function formatAngleInputDisplay(val, p, unitKey) {
+    const unit = p && p[unitKey || "angleUnit"] === "rad" ? "rad" : "deg";
+    if (unit === "rad" && !(p && p._dragDecimalMode)) {
+      const desc = getRationalPiDescriptor(val, 5e-5);
+      if (desc && desc.inline) return desc.inline;
+    }
+    return formatExactAngleEcho(val);
+  }
+
+  function getAngleBadgeTokens(p, key, sym, unitKey) {
+    const k = key || "angle";
+    const s = sym || "φ";
+    const unit = p && p[unitKey || "angleUnit"] === "rad" ? "rad" : "deg";
+    const raw = Number.isFinite(Number(p && p[k])) ? Number(p[k]) : 0;
+    const preferDecimal = Boolean(p && p._dragDecimalMode);
+    const userFrac = !preferDecimal ? getParamFraction(p, k) : null;
+    if (unit === "rad") {
+      if (preferDecimal) {
+        const txt = Math.abs(raw) < 1e-7 ? "0" : formatFixed(raw, 2);
+        return [`${s} = `, txt, " rad"];
+      }
+      if (userFrac) {
+        if (userFrac.kind === "pi") {
+          return [`${s} = `, userFrac.isFraction ? userFrac : userFrac.inline];
+        }
+        return [`${s} = `, userFrac.isFraction ? userFrac : userFrac.inline, " rad"];
+      }
+      const desc = getRationalPiDescriptor(raw, 5e-5);
+      if (desc) {
+        return [`${s} = `, desc.isFraction ? desc : desc.inline];
+      }
+      return [`${s} = `, formatExactAngleEcho(raw), " rad"];
+    }
+    if (userFrac && !preferDecimal) {
+      return [`${s} = `, userFrac.isFraction ? userFrac : userFrac.inline, "°"];
+    }
+    return [`${s} = `, formatFixed(raw, 1), "°"];
+  }
+
+  function formatAngleReadoutValue(val, unit, isInput, preferDecimal, userFrac) {
+    if (isInput && !preferDecimal && userFrac) {
+      if (unit === "rad") {
+        const dec = `(${formatFixed(val, 2)} rad)`;
+        if (userFrac.kind === "pi") {
+          if (userFrac.isFraction) {
+            return {
+              value: `${userFrac.inline} ${dec}`,
+              fraction: { sign: userFrac.sign, num: userFrac.numText, den: userFrac.denText },
+              suffix: dec
+            };
+          }
+          return { value: `${userFrac.inline} ${dec}`, fraction: null, suffix: "" };
+        }
+        if (userFrac.isFraction) {
+          return {
+            value: `${userFrac.inline} rad ${dec}`,
+            fraction: { sign: userFrac.sign, num: userFrac.numText, den: userFrac.denText },
+            suffix: `rad ${dec}`
+          };
+        }
+      } else if (userFrac.isFraction) {
+        return {
+          value: `${userFrac.inline}°`,
+          fraction: { sign: userFrac.sign, num: userFrac.numText, den: userFrac.denText },
+          suffix: "°"
+        };
+      }
+    }
+    if (unit === "rad") {
+      if (preferDecimal) {
+        if (Math.abs(val) < 1e-7) {
+          return { value: "0 rad", fraction: null, suffix: "" };
+        }
+        return { value: `${formatFixed(val, 2)} rad`, fraction: null, suffix: "" };
+      }
+      const desc = getRationalPiDescriptor(val, 5e-5);
+      if (desc && desc.isZero) {
+        return { value: "0 rad", fraction: null, suffix: "" };
+      }
+      if (desc) {
+        const dec = `(${formatFixed(val, 2)} rad)`;
+        if (desc.isFraction) {
+          return {
+            value: `${desc.inline} ${dec}`,
+            fraction: { sign: desc.sign, num: desc.numText, den: desc.denText },
+            suffix: dec
+          };
+        }
+        return { value: `${desc.inline} ${dec}`, fraction: null, suffix: "" };
+      }
+      const numTxt = isInput ? formatExactAngleEcho(val) : formatFixed(val, 2);
+      return { value: `${numTxt} rad`, fraction: null, suffix: "" };
+    }
+    return { value: `${formatExactAngleEcho(val)}°`, fraction: null, suffix: "" };
+  }
+
+  function getAngleReadoutRows(p, key, unitKey) {
+    const k = key || "angle";
+    const uKey = unitKey || "angleUnit";
+    const unit = p && p[uKey] === "rad" ? "rad" : "deg";
+    const turn = unit === "rad" ? 2 * Math.PI : 360;
+    const tol = unit === "rad" ? 1e-4 : 1e-3;
+    const preferDecimal = Boolean(p && p._dragDecimalMode);
+    let actual = Number.isFinite(Number(p && p[k])) ? Number(p[k]) : 0;
+    if (Math.abs(actual) <= tol) actual = 0;
+
+    let smallest = ((actual % turn) + turn) % turn;
+    if (Math.abs(smallest) <= tol || Math.abs(smallest - turn) <= tol) {
+      smallest = 0;
+    }
+
+    const oppositeVal = actual >= 0
+      ? (smallest === 0 ? -turn : smallest - turn)
+      : (smallest === 0 ? turn : smallest);
+    const oppositeKey = actual >= 0 ? "negative" : "positive";
+    const oppositeLabel = actual >= 0
+      ? translateOrFallback("math.unitCircleReadoutNegative", "Negative")
+      : translateOrFallback("math.unitCircleReadoutPositive", "Positive");
+
+    const userFrac = !preferDecimal ? getParamFraction(p, k) : null;
+    const inputFormatted = formatAngleReadoutValue(actual, unit, true, preferDecimal, userFrac);
+    const oppositeFormatted = formatAngleReadoutValue(oppositeVal, unit, false, preferDecimal, null);
+    const smallestFormatted = formatAngleReadoutValue(smallest, unit, false, preferDecimal, null);
+
+    return [
+      {
+        key: "input",
+        label: translateOrFallback("math.unitCircleReadoutInput", "Input"),
+        value: inputFormatted.value,
+        fraction: inputFormatted.fraction,
+        suffix: inputFormatted.suffix
+      },
+      {
+        key: oppositeKey,
+        label: oppositeLabel,
+        value: oppositeFormatted.value,
+        fraction: oppositeFormatted.fraction,
+        suffix: oppositeFormatted.suffix
+      },
+      {
+        key: "smallest",
+        label: unit === "rad"
+          ? translateOrFallback("math.unitCircleReadoutSmallestRad", "Smallest (0–2π)")
+          : translateOrFallback("math.unitCircleReadoutSmallestDeg", "Smallest (0°–360°)"),
+        value: smallestFormatted.value,
+        fraction: smallestFormatted.fraction,
+        suffix: smallestFormatted.suffix
+      }
+    ];
+  }
+
   window.getLabThemeColors = getThemeColors;
   window.formatLabFixed = formatFixed;
   window.formatLabNum = fmt;
@@ -832,11 +1231,26 @@
     formatCanvasVal,
     getThemeColors,
     getPresetColors,
+    pickDistinctPlotColors,
     renderMathTo,
     upgradePhiTextNodes,
     setTextWithPhi,
     getGraphNamingKind,
     pickNextDefaultSymbol,
-    resolveGraphName
+    resolveGraphName,
+    normalizeDeg,
+    normalizeRad,
+    computeContinuousDeltaRad,
+    computeContinuousAngleFromPointer,
+    closestCoterminalAngle,
+    syncAngleUnitForKey,
+    getRationalPiDescriptor,
+    makePiPreset,
+    getAnglePresets,
+    formatExactAngleEcho,
+    formatAngleInputDisplay,
+    getAngleBadgeTokens,
+    getAngleReadoutRows
   };
+  window.pickLabDistinctColors = pickDistinctPlotColors;
 })();

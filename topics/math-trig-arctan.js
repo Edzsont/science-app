@@ -19,21 +19,27 @@
     getFormulaLatex(p, context) {
       return T.formatWaveLatex(String.raw`\arctan`, p, context);
     },
-    getLiveValuesHTML(p) {
+    getLiveDetailItems(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
       const lv = (key) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, 2) : fix(p[key]));
       const halfRange = Math.abs(p.A) * (Math.PI / 2);
       const low = p.c - halfRange;
       const high = p.c + halfRange;
-      const asymText = Math.abs(p.A) >= 1e-6
+      const hasAsym = Math.abs(p.A) >= 1e-6;
+      const asymText = hasAsym
         ? window.t("math.horizAsymptotesTwo", { low: fix(low), high: fix(high) })
         : window.t("math.constantLineY", { y: lv("c") });
-      const rangeVal = Math.abs(p.A) >= 1e-6 ? `(${fix(low)}, ${fix(high)})` : `{${lv("c")}}`;
-      return `${window.t("math.scaleA", { val: lv("A") })}<br>` +
-             `${T.formatFreqSummary(p)}<br>` +
-             `${window.t("math.domain", { val: "(-∞, +∞)" })}<br>` +
-             `${window.t("math.range", { val: rangeVal })}<br>` +
-             `${asymText}`;
+      const rangeVal = hasAsym ? `(${fix(low)}, ${fix(high)})` : `{${lv("c")}}`;
+      return [
+        { id: "scale", plottable: false, html: window.t("math.scaleA", { val: lv("A") }) },
+        ...T.formatFreqDetailItems(p),
+        { id: "domain", plottable: false, html: window.t("math.domain", { val: "(-∞, +∞)" }) },
+        { id: "range", plottable: false, html: window.t("math.range", { val: rangeVal }) },
+        { id: "asymptotes", plottable: hasAsym, defaultVisible: true, html: asymText }
+      ];
+    },
+    getLiveValuesHTML(p) {
+      return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
     },
     getDefaultTrackerX(p) {
       return T.getDefaultWaveTrackerX(p);
@@ -98,7 +104,7 @@
       const plotColor = (p && p.plotColor) || this.defaultColor;
 
       const halfRange = Math.abs(p.A) * (Math.PI / 2);
-      if (window.renderAsymptotes && Math.abs(p.A) >= 1e-6) {
+      if (T.isDetailVisibleForTopic(isActive, "asymptotes", true) && window.renderAsymptotes && Math.abs(p.A) >= 1e-6) {
         window.renderAsymptotes(ctx, width, height, view, {
           horizontal: [p.c - halfRange, p.c + halfRange]
         });
@@ -118,6 +124,8 @@
       }
       ctx.stroke();
       ctx.restore();
+
+      T.renderWaveDetailAnnotations(this, ctx, width, height, p, options, plotColor, "arctan");
 
       const tx = this.clampTrackerX(
         options && options.trackerX !== undefined ? options.trackerX : this.getDefaultTrackerX(p)

@@ -35,25 +35,31 @@
     getFormulaLatex(p, context) {
       return T.formatWaveLatex(String.raw`\tan`, p, context);
     },
-    getLiveValuesHTML(p) {
+    getLiveDetailItems(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
       const lv = (key) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, 2) : fix(p[key]));
       const omega = T.getOmega(p);
-      const periodText = Math.abs(omega) >= 1e-6
+      const hasOmega = Math.abs(omega) >= 1e-6;
+      const periodText = hasOmega
         ? window.t("math.period", { T: fix(Math.PI / Math.abs(omega)) })
         : window.t("math.constantOmegaZero");
-      const asymText = Math.abs(omega) >= 1e-6
+      const asymText = hasOmega
         ? window.t("math.tanAsymptotes", {
             x0: fix((Math.PI / 2 - p.phi) / omega),
             step: fix(Math.PI / Math.abs(omega))
           })
         : (Math.abs(Math.cos(p.phi)) < 1e-4 ? window.t("math.tanUndefinedEverywhere") : window.t("math.noAsymptotes"));
       const rangeVal = Math.abs(p.A) >= 1e-6 ? "(-∞, +∞)" : `{${lv("c")}}`;
-      return `${window.t("math.scaleA", { val: lv("A") })}<br>` +
-             `${T.formatFreqSummary(p)}<br>` +
-             `${periodText}<br>` +
-             `${asymText}<br>` +
-             `${window.t("math.range", { val: rangeVal })}`;
+      return [
+        { id: "scale", plottable: false, html: window.t("math.scaleA", { val: lv("A") }) },
+        ...T.formatFreqDetailItems(p),
+        { id: "period", plottable: hasOmega, defaultVisible: true, html: periodText },
+        { id: "asymptotes", plottable: hasOmega, defaultVisible: true, html: asymText },
+        { id: "range", plottable: false, html: window.t("math.range", { val: rangeVal }) }
+      ];
+    },
+    getLiveValuesHTML(p) {
+      return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
     },
     getDefaultTrackerX(p) {
       const omega = T.getOmega(p);
@@ -132,7 +138,7 @@
       const omega = T.getOmega(p);
       const xMin = (0 - cx) / scale;
       const xMax = (width - cx) / scale;
-      if (window.renderAsymptotes) {
+      if (T.isDetailVisibleForTopic(isActive, "asymptotes", true) && window.renderAsymptotes) {
         window.renderAsymptotes(ctx, width, height, view, {
           vertical: getVisibleAsymptotes(xMin, xMax, omega, p.phi)
         });
@@ -173,6 +179,8 @@
       }
       ctx.stroke();
       ctx.restore();
+
+      T.renderWaveDetailAnnotations(this, ctx, width, height, p, options, plotColor, "tan");
 
       const tx = this.clampTrackerX(
         options && options.trackerX !== undefined ? options.trackerX : this.getDefaultTrackerX(p),

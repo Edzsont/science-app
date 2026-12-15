@@ -174,13 +174,39 @@
         minSpan: 10
       });
     },
-    getFormulaLatex() {
+    getFormulaLatex(p) {
+      const sp = normalizeParams(p);
+      const qZero = Math.abs(sp.q) < 1e-6;
+      const bZero = Math.abs(sp.B) < 1e-6;
+      const eZero = Math.abs(sp.E) < 1e-6;
+      const qLatex = window.formatLabLatexVal
+        ? window.formatLabLatexVal(p, "q")
+        : String(Number(sp.q.toPrecision(8)));
+      const qOne = Math.abs(sp.q - 1) < 1e-6;
+      const qNegOne = Math.abs(sp.q + 1) < 1e-6;
+
+      let forceEq;
+      if (qZero || (bZero && eZero)) {
+        forceEq = String.raw`\vec{F} = \vec{0}`;
+      } else if (eZero) {
+        if (qOne) forceEq = String.raw`\vec{F} = \vec{v} \times \vec{B}`;
+        else if (qNegOne) forceEq = String.raw`\vec{F} = -(\vec{v} \times \vec{B})`;
+        else forceEq = String.raw`\vec{F} = ${qLatex}(\vec{v} \times \vec{B})`;
+      } else if (bZero) {
+        if (qOne) forceEq = String.raw`\vec{F} = \vec{E}`;
+        else if (qNegOne) forceEq = String.raw`\vec{F} = -\vec{E}`;
+        else forceEq = String.raw`\vec{F} = ${qLatex}\vec{E}`;
+      } else {
+        if (qOne) forceEq = String.raw`\vec{F} = \vec{E} + \vec{v} \times \vec{B}`;
+        else if (qNegOne) forceEq = String.raw`\vec{F} = -(\vec{E} + \vec{v} \times \vec{B})`;
+        else forceEq = String.raw`\vec{F} = ${qLatex}(\vec{E} + \vec{v} \times \vec{B})`;
+      }
       return [
-        String.raw`\vec{F} = q(\vec{E} + \vec{v} \times \vec{B})`,
+        forceEq,
         String.raw`m = 1\text{ kg}`
       ].join("\n");
     },
-    getLiveValuesHTML(p, state) {
+    getLiveDetailItems(p, state) {
       const sp = normalizeParams(p);
       const vx = state && Number.isFinite(state.vx) ? state.vx : sp.v0;
       const vy = state && Number.isFinite(state.vy) ? state.vy : 0;
@@ -189,13 +215,33 @@
       const qLive = window.formatLabLiveVal && window.getLabParamFraction && window.getLabParamFraction(p, "q")
         ? window.formatLabLiveVal(p, "q", 2)
         : sp.q;
-      let html = `${window.t("physics.chargeVal", { q: qLive })}<br>` +
-                 `${window.t("physics.particleSpeed", { v: speed.toFixed(2) })}`;
+      const horizon = simulateHorizon(sp);
+      const items = [
+        { id: "startPos", plottable: true, defaultVisible: true, html: window.t("physics.startSummary", { x: window.formatLabFixed(sp.x0, 1), y: window.formatLabFixed(sp.y0, 1) }) },
+        { id: "charge", plottable: false, html: window.t("physics.chargeVal", { q: qLive }) },
+        { id: "particleSpeed", plottable: false, html: window.t("physics.particleSpeed", { v: speed.toFixed(2) }) }
+      ];
       if (qb > 0.05) {
         const rc = (MASS * sp.v0) / qb;
-        html += `<br>${window.t("physics.cyclotronRadiusSummary", { val: rc.toFixed(2) })}`;
+        items.push({
+          id: "cyclotronRadius",
+          plottable: horizon.isCircular && Boolean(horizon.center) && horizon.rc !== null,
+          defaultVisible: true,
+          html: window.t("physics.cyclotronRadiusSummary", { val: rc.toFixed(2) })
+        });
       }
-      return html;
+      if (horizon.maxDispPt && horizon.maxDispPt.dist > 0.05) {
+        items.push({
+          id: "maxDisp",
+          plottable: true,
+          defaultVisible: true,
+          html: window.t("physics.maxDispSummary", { val: window.formatLabFixed(horizon.maxDispPt.dist, 2) })
+        });
+      }
+      return items;
+    },
+    getLiveValuesHTML(p, state) {
+      return this.getLiveDetailItems(p, state).map(item => item.html).join("<br>");
     },
     getTransformGizmo(p) {
       const fix = (n, d) => (window.formatLabFixed ? window.formatLabFixed(n, d === undefined ? 1 : d) : Number(n).toFixed(d === undefined ? 1 : d));
@@ -339,24 +385,33 @@
         drawPredictedPath(simulateHorizon(previewParams), [3, 5], 0.28);
       }
 
-      // Key Markers: Initial Position, Cyclotron Radius/Center or Max Displacement
-      const x0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "x0", 1) : window.formatLabFixed(sp.x0, 1);
-      const y0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "y0", 1) : window.formatLabFixed(sp.y0, 1);
-      const startTpl = window.t("physics.startMarker", {
-        x: "__LAB_X__",
-        y: "__LAB_Y__"
-      });
-      canvasEngine.renderKeyMarker(ctx, width, height, {
-        x: sp.x0,
-        y: sp.y0,
-        color: themeColors.accentPoint,
-        view,
-        label: buildXYMarkerTokens(startTpl, x0Tok, y0Tok),
-        align: "right",
-        valign: committedHorizon.center && committedHorizon.center.y < sp.y0 ? "above" : "below"
-      });
+      const isDetailVis = (id, def) => {
+        if (typeof canvasEngine.isDetailVisible === "function") {
+          return canvasEngine.isDetailVisible(id, def);
+        }
+        return def !== false;
+      };
 
-      if (committedHorizon.isCircular && committedHorizon.center && committedHorizon.rc !== null) {
+      // Key Markers: Initial Position, Cyclotron Radius/Center or Max Displacement
+      if (isDetailVis("startPos", true)) {
+        const x0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "x0", 1) : window.formatLabFixed(sp.x0, 1);
+        const y0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "y0", 1) : window.formatLabFixed(sp.y0, 1);
+        const startTpl = window.t("physics.startMarker", {
+          x: "__LAB_X__",
+          y: "__LAB_Y__"
+        });
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: sp.x0,
+          y: sp.y0,
+          color: themeColors.accentPoint,
+          view,
+          label: buildXYMarkerTokens(startTpl, x0Tok, y0Tok),
+          align: "right",
+          valign: committedHorizon.center && committedHorizon.center.y < sp.y0 ? "above" : "below"
+        });
+      }
+
+      if (isDetailVis("cyclotronRadius", true) && committedHorizon.isCircular && committedHorizon.center && committedHorizon.rc !== null) {
         const cPt = committedHorizon.center;
         canvasEngine.renderKeyMarker(ctx, width, height, {
           x: cPt.x,
@@ -376,7 +431,7 @@
         });
       }
 
-      if (committedHorizon.maxDispPt && committedHorizon.maxDispPt.dist > 0.05) {
+      if (isDetailVis("maxDisp", true) && committedHorizon.maxDispPt && committedHorizon.maxDispPt.dist > 0.05) {
         const md = committedHorizon.maxDispPt;
         canvasEngine.renderKeyMarker(ctx, width, height, {
           x: md.x,

@@ -184,9 +184,9 @@
     if (shouldShowTicks) {
       ctx.save();
       ctx.fillStyle = themeColors.ticks;
-      ctx.font = "11px monospace";
+      ctx.font = "13px monospace";
 
-      const xLabelY = Math.min(Math.max(cy + 14, 14), height - 6);
+      const xLabelY = Math.min(Math.max(cy + 16, 16), height - 7);
       ctx.textAlign = "center";
       const stepPxX = stepX * scale;
       let maxTickW = 0;
@@ -195,15 +195,15 @@
         const ux = k * stepX;
         if (!isPiX && Math.abs(ux) < stepX * 1e-4) continue;
         const px = cx + ux * scale;
-        if (px <= 18 || px >= width - 18) continue;
+        if (px <= 20 || px >= width - 20) continue;
         const lbl = isPiX ? formatPiTick(k, piStepX.num, piStepX.den) : formatAxisTick(ux);
         const w = ctx.measureText(lbl).width;
         if (w > maxTickW) maxTickW = w;
       }
       const xLabelStride =
-        maxTickW + 8 <= stepPxX ? 1 :
-          maxTickW + 8 <= stepPxX * 2 ? 2 :
-            maxTickW + 8 <= stepPxX * 5 ? 5 : 10;
+        maxTickW + 10 <= stepPxX ? 1 :
+          maxTickW + 10 <= stepPxX * 2 ? 2 :
+            maxTickW + 10 <= stepPxX * 5 ? 5 : 10;
 
       let lastXLabelRight = -Infinity;
       for (let k = kXStart; k <= kXEnd; k++) {
@@ -211,25 +211,25 @@
         const ux = k * stepX;
         if (!isPiX && Math.abs(ux) < stepX * 1e-4) continue;
         const px = cx + ux * scale;
-        if (px <= 18 || px >= width - 18) continue;
+        if (px <= 20 || px >= width - 20) continue;
         const label = isPiX ? formatPiTick(k, piStepX.num, piStepX.den) : formatAxisTick(ux);
         const halfW = ctx.measureText(label).width * 0.5;
-        if (px - halfW < lastXLabelRight + 6) continue;
+        if (px - halfW < lastXLabelRight + 7) continue;
         ctx.fillText(label, px, xLabelY);
         lastXLabelRight = px + halfW;
       }
       ctx.textAlign = "left";
 
-      const yLabelX = Math.min(Math.max(cx + 6, 6), isPiY ? width - 44 : width - 38);
+      const yLabelX = Math.min(Math.max(cx + 7, 7), isPiY ? width - 52 : width - 44);
       let lastYLabelPy = Infinity;
       for (let k = kYStart; k <= kYEnd; k++) {
         if (isPiY && k === 0) continue;
         const uy = k * stepY;
         if (!isPiY && Math.abs(uy) < stepY * 1e-4) continue;
         const py = cy - uy * scale;
-        if (py > 14 && py < height - 10 && Math.abs(py - lastYLabelPy) >= 14) {
+        if (py > 16 && py < height - 11 && Math.abs(py - lastYLabelPy) >= 16) {
           const label = isPiY ? formatPiTick(k, piStepY.num, piStepY.den) : formatAxisTick(uy);
-          ctx.fillText(label, yLabelX, py + 4);
+          ctx.fillText(label, yLabelX, py + 4.5);
           lastYLabelPy = py;
         }
       }
@@ -289,8 +289,9 @@
     ctx.closePath();
   }
 
-  const DEFAULT_BADGE_BASE_FONT = "600 11px monospace";
-  const DEFAULT_BADGE_PHI_FONT = "italic 13px 'KaTeX_Math', 'Cambria Math', 'Times New Roman', Georgia, serif";
+  const DEFAULT_BADGE_BASE_FONT = "600 13px monospace";
+  const DEFAULT_BADGE_FRAC_FONT = "600 11.5px monospace";
+  const DEFAULT_BADGE_PHI_FONT = "italic 15px 'KaTeX_Math', 'Cambria Math', 'Times New Roman', Georgia, serif";
 
   function measureRichBadgeText(ctx, text, baseFont, phiFont) {
     const str = String(text || "");
@@ -388,7 +389,7 @@
   function measureTokenBadge(ctx, input, baseFont, fracFont) {
     const tokens = normalizeBadgeTokens(input);
     const bFont = baseFont || DEFAULT_BADGE_BASE_FONT;
-    const fFont = fracFont || "600 10.5px monospace";
+    const fFont = fracFont || DEFAULT_BADGE_FRAC_FONT;
     let totalW = 0;
     for (let i = 0; i < tokens.length; i++) {
       const tok = tokens[i];
@@ -413,7 +414,7 @@
   function fillTokenBadge(ctx, input, startX, midY, textColor, baseFont, fracFont) {
     const tokens = normalizeBadgeTokens(input);
     const bFont = baseFont || DEFAULT_BADGE_BASE_FONT;
-    const fFont = fracFont || "600 10.5px monospace";
+    const fFont = fracFont || DEFAULT_BADGE_FRAC_FONT;
     let curX = startX;
 
     ctx.save();
@@ -436,8 +437,8 @@
 
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(tok.numText, centerX, midY - 6.5);
-        ctx.fillText(tok.denText, centerX, midY + 7);
+        ctx.fillText(tok.numText, centerX, midY - 7.5);
+        ctx.fillText(tok.denText, centerX, midY + 7.5);
 
         const barY = Math.floor(midY) + 0.5;
         ctx.beginPath();
@@ -458,12 +459,12 @@
         ctx.textBaseline = "middle";
         fillRichBadgeText(ctx, str, curX, midY + 0.5, bFont);
         if (tok.underline && w > 0) {
-          const lineY = Math.floor(midY + 6.5) + 0.5;
+          const lineY = Math.floor(midY + 7.5) + 0.5;
           ctx.beginPath();
           ctx.moveTo(curX, lineY);
           ctx.lineTo(curX + w, lineY);
           ctx.strokeStyle = textColor;
-          ctx.lineWidth = 1.3;
+          ctx.lineWidth = 1.4;
           ctx.stroke();
         }
         curX += w;
@@ -485,9 +486,9 @@
     const tc = getThemeColors();
     const isStacked = hasStackedFractionToken(tokens);
     const baseFont = (opts && opts.baseFont) || DEFAULT_BADGE_BASE_FONT;
-    const fracFont = (opts && opts.fracFont) || "600 10.5px monospace";
-    const padX = opts && opts.padX !== undefined ? opts.padX : (isStacked ? 7 : 6);
-    const boxH = isStacked ? ((opts && opts.stackedHeight) || 31) : ((opts && opts.height) || 19);
+    const fracFont = (opts && opts.fracFont) || DEFAULT_BADGE_FRAC_FONT;
+    const padX = opts && opts.padX !== undefined ? opts.padX : (isStacked ? 8 : 7);
+    const boxH = isStacked ? ((opts && opts.stackedHeight) || 35) : ((opts && opts.height) || 23);
 
     ctx.save();
     const textW = measureTokenBadge(ctx, tokens, baseFont, fracFont);
@@ -531,6 +532,8 @@
   let placedAnchorCircles = [];
   let hudAvoidRects = [];
   let annotationVisibility = { showPoint: true, showLabels: true };
+  let detailVisibilityMap = {};
+  let detailDefaultMap = {};
 
   function setAnnotationVisibility(opts) {
     if (!opts || typeof opts !== "object") {
@@ -545,6 +548,22 @@
 
   function getAnnotationVisibility() {
     return { ...annotationVisibility };
+  }
+
+  function setDetailVisibility(visMap, defaultsMap) {
+    detailVisibilityMap = visMap && typeof visMap === "object" ? visMap : {};
+    detailDefaultMap = defaultsMap && typeof defaultsMap === "object" ? defaultsMap : {};
+  }
+
+  function isDetailVisible(detailId, fallbackDefault) {
+    if (!annotationVisibility.showLabels) return false;
+    if (detailId && Object.prototype.hasOwnProperty.call(detailVisibilityMap, detailId)) {
+      return Boolean(detailVisibilityMap[detailId]);
+    }
+    if (detailId && Object.prototype.hasOwnProperty.call(detailDefaultMap, detailId)) {
+      return Boolean(detailDefaultMap[detailId]);
+    }
+    return fallbackDefault !== false;
   }
 
   function setPointHitTargetsMap(mapObj) {
@@ -772,12 +791,12 @@
     const yTok = opts.yFraction || (tabFrac && tabFrac.y) || formatPointNumber(opts.y, zoom);
     const tokens = ["(", xTok, "; ", yTok, ")"];
     const isStacked = hasStackedFractionToken(tokens);
-    const baseFont = "600 12px monospace";
-    const fracFont = "600 10.5px monospace";
+    const baseFont = "600 13.5px monospace";
+    const fracFont = DEFAULT_BADGE_FRAC_FONT;
     const textWidth = measureTokenBadge(ctx, tokens, baseFont, fracFont);
-    const padX = 8;
+    const padX = 9;
     const boxW = Math.ceil(textWidth + padX * 2);
-    const boxH = isStacked ? 32 : 22;
+    const boxH = isStacked ? 36 : 25;
 
     const hideLabelPill = Boolean(opts.hideLabel) || !annotationVisibility.showLabels;
     const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
@@ -849,11 +868,11 @@
     const labelText = opts.labelText
       ? String(opts.labelText)
       : `(${formatPointNumber(opts.x, zoom)}; ${formatPointNumber(opts.y, zoom)})`;
-    ctx.font = "600 11px monospace";
+    ctx.font = "600 13px monospace";
     const textWidth = ctx.measureText(labelText).width;
-    const padX = 6;
+    const padX = 8;
     const boxW = textWidth + padX * 2;
-    const boxH = 19;
+    const boxH = 23;
 
     const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
       align: "right",
@@ -1174,6 +1193,23 @@
   }
 
   function findClosestCurvePoint(topic, params, width, height, view, mx, my, options) {
+    if (topic && typeof topic.isVerticalCurve === "function" && topic.isVerticalCurve(params)) {
+      const vx = typeof topic.getVerticalX === "function" ? topic.getVerticalX(params) : 0;
+      const maxDist = (options && options.maxPixelDist) || 22;
+      const { scale, cx, cy } = getCoordinateMetrics(width, height, view);
+      const px = cx + vx * scale;
+      const dist = Math.abs(mx - px);
+      if (dist > maxDist) return null;
+      let y = (cy - my) / scale;
+      if (options && options.snapToGrid) {
+        const { stepY } = getGridSteps(scale, topic);
+        y = Math.round(y / stepY) * stepY;
+      }
+      if (Math.abs(y) < 1e-9) y = 0;
+      const py = cy - y * scale;
+      if (py < -30 || py > height + 30) return null;
+      return { x: vx, y, px, py, dist };
+    }
     const maxDist = (options && options.maxPixelDist) || 22;
     const minPx = Math.max(-24, mx - maxDist - 8);
     const maxPx = Math.min(width + 24, mx + maxDist + 8);
@@ -1296,11 +1332,11 @@
       const tokens = normalizeBadgeTokens(opts.label);
       const isStacked = hasStackedFractionToken(tokens);
       const baseFont = DEFAULT_BADGE_BASE_FONT;
-      const fracFont = "600 10.5px monospace";
+      const fracFont = DEFAULT_BADGE_FRAC_FONT;
       const textWidth = measureTokenBadge(ctx, tokens, baseFont, fracFont);
-      const padX = isStacked ? 7 : 6;
+      const padX = isStacked ? 8 : 7;
       const boxW = Math.ceil(textWidth + padX * 2);
-      const boxH = isStacked ? 31 : 19;
+      const boxH = isStacked ? 35 : 23;
 
       const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
         align: opts.align || "right",
@@ -1367,15 +1403,15 @@
       : ["(", xTok, "; ", yTok, ")"];
     const tokens = prefixTokens.length > 0 ? [...prefixTokens, ...coordTokens] : coordTokens;
     const isStacked = hasStackedFractionToken(tokens);
-    const baseFont = "600 12px monospace";
-    const fracFont = "600 10.5px monospace";
+    const baseFont = "600 13.5px monospace";
+    const fracFont = DEFAULT_BADGE_FRAC_FONT;
 
     ctx.save();
     ctx.font = baseFont;
     const textWidth = measureTokenBadge(ctx, tokens, baseFont, fracFont);
-    const padX = 8;
+    const padX = 9;
     const boxW = Math.ceil(textWidth + padX * 2);
-    const boxH = isStacked ? 32 : 22;
+    const boxH = isStacked ? 36 : 25;
 
     const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
       align: "right",
@@ -1424,7 +1460,7 @@
     ctx.restore();
   }
 
-  // Always-visible color-matched graph name sign near a curve, shape, or vector
+  // Always-visible color-matched unboxed graph name sign near a curve, shape, or vector
   function renderGraphNameSign(ctx, width, height, opts) {
     if (!opts || !opts.text || !Number.isFinite(opts.px) || !Number.isFinite(opts.py)) return;
     if (opts.px < -36 || opts.px > width + 36 || opts.py < -36 || opts.py > height + 36) return;
@@ -1439,14 +1475,14 @@
     const isVector = Boolean(opts.isVector);
     const isShortSymbol = rawText.length <= 6 && !/\s/.test(rawText);
     const font = isShortSymbol
-      ? '700 italic 13px "KaTeX_Main", "Times New Roman", Georgia, serif'
-      : '700 12px "Inter", system-ui, -apple-system, sans-serif';
+      ? '700 italic 16px "KaTeX_Main", "Times New Roman", Georgia, serif'
+      : '700 13.5px "Inter", system-ui, -apple-system, sans-serif';
 
     ctx.save();
     ctx.font = font;
     const textW = ctx.measureText(displayText).width;
-    const padX = isShortSymbol ? 7 : 8;
-    const boxW = Math.max(22, Math.ceil(textW + padX * 2));
+    const padX = isShortSymbol ? 4 : 5;
+    const boxW = Math.max(18, Math.ceil(textW + padX * 2));
     const boxH = isVector ? 22 : 20;
 
     const placed = placeNonOverlappingLabelBox(width, height, opts.px, opts.py, boxW, boxH, {
@@ -1456,49 +1492,160 @@
       skipRegisterLabel: Boolean(opts.skipRegisterLabel)
     });
 
-    if (opts.drawLeader && placed.leaderGap > ((opts.anchorRadius || 7) + 16)) {
-      ctx.save();
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.32;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(opts.px, opts.py);
-      ctx.lineTo(placed.nearestX, placed.nearestY);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    drawRoundedRectPath(ctx, placed.lx, placed.ly, boxW, boxH, 6);
-    ctx.fillStyle = tc.pillBg;
-    ctx.globalAlpha = isActive ? 0.94 : 0.86;
-    ctx.fill();
-
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = opts.borderAlpha !== undefined ? opts.borderAlpha : (isActive ? 0.88 : 0.65);
-    ctx.lineWidth = isActive ? 1.4 : 1.15;
-    ctx.stroke();
-
     const midY = placed.ly + boxH / 2;
-    ctx.globalAlpha = isActive ? 1 : 0.9;
-    ctx.fillStyle = color;
+    const textCenterX = placed.lx + boxW / 2;
+    const textY = midY - (isVector ? 1.5 : 0);
+
+    ctx.globalAlpha = isActive ? 1 : 0.88;
     ctx.font = font;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const textCenterX = placed.lx + boxW / 2;
-    ctx.fillText(displayText, textCenterX, midY - (isVector ? 1 : 0));
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    // Soft background cutout halo so the unboxed letter reads cleanly over gridlines and curves
+    ctx.strokeStyle = tc.pointHalo;
+    ctx.lineWidth = 4.5;
+    ctx.strokeText(displayText, textCenterX, textY);
+
+    ctx.fillStyle = color;
+    ctx.fillText(displayText, textCenterX, textY);
 
     if (isVector) {
-      const lineHalfW = Math.max(4.5, textW / 2 + 0.5);
-      const lineY = Math.floor(midY + 6) + 0.5;
+      const lineHalfW = Math.max(5, textW / 2 + 0.5);
+      const lineY = Math.floor(midY + 7.5) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(textCenterX - lineHalfW, lineY);
+      ctx.lineTo(textCenterX + lineHalfW, lineY);
+      ctx.strokeStyle = tc.pointHalo;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
       ctx.beginPath();
       ctx.moveTo(textCenterX - lineHalfW, lineY);
       ctx.lineTo(textCenterX + lineHalfW, lineY);
       ctx.strokeStyle = color;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.65;
       ctx.stroke();
     }
 
     ctx.restore();
+  }
+
+  function renderContinuousAngleArc(ctx, width, height, opts) {
+    if (!opts || !Number.isFinite(opts.pivotPx) || !Number.isFinite(opts.pivotPy)) return;
+    const tc = getThemeColors();
+    const color = opts.color || getDefaultPlotColor();
+    const rad = Number.isFinite(opts.rad) ? opts.rad : 0;
+    const pivotPx = opts.pivotPx;
+    const pivotPy = opts.pivotPy;
+    const arcR = Number.isFinite(opts.arcRadius) ? opts.arcRadius : 28;
+    const utils = window.LabCore && window.LabCore.utils;
+    const twoPi = 2 * Math.PI;
+    const absRad = Math.abs(rad);
+    const fullTurns = Math.floor((absRad + 1e-4) / twoPi);
+    const rem = absRad % twoPi;
+    let arcRad = 0;
+    let extraTurns = 0;
+    if (absRad >= 1e-4) {
+      if (Math.abs(rem) < 1e-4 || Math.abs(rem - twoPi) < 1e-4) {
+        arcRad = rad > 0 ? twoPi : -twoPi;
+        extraTurns = Math.max(0, fullTurns - 1);
+      } else {
+        const normPos = utils && utils.normalizeRad ? utils.normalizeRad(rad) : (rad % twoPi + twoPi) % twoPi;
+        const normNeg = utils && utils.normalizeRad ? utils.normalizeRad(-rad) : ((-rad) % twoPi + twoPi) % twoPi;
+        arcRad = rad > 0 ? normPos : -normNeg;
+        extraTurns = fullTurns;
+      }
+    }
+
+    ctx.save();
+    if (opts.drawRefRay !== false) {
+      const refLen = Number.isFinite(opts.refLength) ? opts.refLength : arcR + 14;
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = opts.refAlpha !== undefined ? opts.refAlpha : 0.42;
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pivotPx, pivotPy);
+      ctx.lineTo(pivotPx + refLen, pivotPy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    if (Number.isFinite(opts.targetPx) && Number.isFinite(opts.targetPy)) {
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = opts.rayAlpha !== undefined ? opts.rayAlpha : 0.72;
+      ctx.lineWidth = opts.rayWidth !== undefined ? opts.rayWidth : 1.75;
+      ctx.beginPath();
+      ctx.moveTo(pivotPx, pivotPy);
+      ctx.lineTo(opts.targetPx, opts.targetPy);
+      ctx.stroke();
+    }
+
+    if (Math.abs(arcRad) > 1e-4 || extraTurns > 0) {
+      if (Math.abs(arcRad) > 1e-4) {
+        ctx.beginPath();
+        ctx.moveTo(pivotPx, pivotPy);
+        ctx.arc(pivotPx, pivotPy, arcR, 0, -arcRad, arcRad > 0);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.globalAlpha = opts.fillAlpha !== undefined ? opts.fillAlpha : (tc.isLight ? 0.12 : 0.16);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(pivotPx, pivotPy, arcR, 0, -arcRad, arcRad > 0);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = opts.strokeAlpha !== undefined ? opts.strokeAlpha : 0.88;
+        ctx.lineWidth = opts.arcWidth !== undefined ? opts.arcWidth : 1.9;
+        ctx.stroke();
+      }
+
+      const ringCount = Math.min(3, extraTurns);
+      for (let tIdx = 1; tIdx <= ringCount; tIdx++) {
+        ctx.beginPath();
+        ctx.arc(pivotPx, pivotPy, arcR + tIdx * 4.5, 0, twoPi);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = Math.max(0.24, 0.5 - tIdx * 0.09);
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+      }
+
+      if (opts.arrow !== false && (Math.abs(arcRad) >= 0.18 || extraTurns > 0)) {
+        const tipAngle = Math.abs(arcRad) >= 0.18 ? arcRad : (rad >= 0 ? 0.01 : -0.01);
+        const tipX = pivotPx + arcR * Math.cos(tipAngle);
+        const tipY = pivotPy - arcR * Math.sin(tipAngle);
+        const dir = rad >= 0 ? 1 : -1;
+        const tx = dir * (-Math.sin(tipAngle));
+        const ty = dir * (-Math.cos(tipAngle));
+        const tangentAngle = Math.atan2(ty, tx);
+        const arrowLen = 6.8;
+        const wingAngle = 0.5;
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.92;
+        ctx.lineWidth = 1.85;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX - arrowLen * Math.cos(tangentAngle - wingAngle), tipY - arrowLen * Math.sin(tangentAngle - wingAngle));
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX - arrowLen * Math.cos(tangentAngle + wingAngle), tipY - arrowLen * Math.sin(tangentAngle + wingAngle));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    if (opts.labelTokens && annotationVisibility.showLabels) {
+      const midRad = absRad < 0.12 ? 0.28 : (Math.abs(arcRad) >= twoPi - 1e-4 ? (rad >= 0 ? Math.PI / 4 : -Math.PI / 4) : arcRad / 2);
+      const labelDist = arcR + Math.min(3, extraTurns) * 4.5 + 16;
+      const lx = pivotPx + Math.cos(midRad) * labelDist;
+      const ly = pivotPy - Math.sin(midRad) * labelDist;
+      drawTokenBadge(ctx, width, height, lx, ly, opts.labelTokens, color, {
+        align: Math.cos(midRad) >= -0.2 ? "right" : "left",
+        valign: Math.sin(midRad) >= 0 ? "above" : "below",
+        anchorRadius: 4
+      });
+    }
   }
 
   function findCurveSignAnchor(topic, params, width, height, view, options) {
@@ -1626,6 +1773,7 @@
     renderKeyMarker,
     renderMovingObjectLabel,
     renderGraphNameSign,
+    renderContinuousAngleArc,
     findCurveSignAnchor,
     findClosestCurvePoint,
     projectDragToCurve,
@@ -1637,6 +1785,8 @@
     setHudAvoidRects,
     setAnnotationVisibility,
     getAnnotationVisibility,
+    setDetailVisibility,
+    isDetailVisible,
     placeNonOverlappingLabelBox,
     getPlacedLabels: () => placedLabelBoxes.slice(),
     getWavePixelStep,

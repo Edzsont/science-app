@@ -63,6 +63,9 @@ window.registerTopic({
     const effA = fmt(p.a);
     const b = fmt(p.b);
     const c = fmt(p.c);
+    if (effA === 0) {
+      return String.raw`${fnCall} = ${ltx("c")}`;
+    }
     const coeffA = effA === 1 ? "" : effA === -1 ? "-" : ltx("a");
     const xTerm = p.signX === -1 ? "-x" : "x";
     const signB = b >= 0 ? "+" : "-";
@@ -71,7 +74,7 @@ window.registerTopic({
     const outer = c === 0 ? "" : ` ${signC} ${ltx("c", { abs: true })}`;
     return String.raw`${fnCall} = ${coeffA}\sqrt{${inner}}${outer}`;
   },
-  getLiveValuesHTML(p) {
+  getLiveDetailItems(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
     const live = (key, d, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, d, opts) : fix(p[key]));
     const effA = p.a;
@@ -89,24 +92,33 @@ window.registerTopic({
       : `{${startYHtml}}`;
 
     let xInterceptText = window.t("math.noXIntercept");
+    let hasXInt = false;
     if (Math.abs(effA) >= 1e-6) {
       const target = -p.c / effA;
       if (target >= 0) {
         const xInt = (target * target - p.b) / p.signX;
         xInterceptText = window.t("math.xIntercept", { x: fix(xInt) });
+        hasXInt = true;
       }
     } else if (Math.abs(p.c) < 1e-6) {
       xInterceptText = window.t("math.allXInDomain", { domain: domainText });
     }
 
-    const yInterceptText = p.b >= 0
+    const hasYInt = p.b >= 0;
+    const yInterceptText = hasYInt
       ? window.t("math.yIntercept", { y: Math.abs(p.b) < 1e-9 ? startYHtml : fix(effA * Math.sqrt(p.b) + p.c) })
       : window.t("math.noRealYInterceptSqrt");
 
-    return `${window.t("math.endpoint", { x: startXHtml, y: startYHtml })}<br>` +
-           `${window.t("math.domain", { val: domainText })}<br>` +
-           `${window.t("math.range", { val: rangeText })}<br>` +
-           `${xInterceptText}<br>${yInterceptText}`;
+    return [
+      { id: "endpoint", plottable: true, defaultVisible: true, html: window.t("math.endpoint", { x: startXHtml, y: startYHtml }) },
+      { id: "domain", plottable: false, html: window.t("math.domain", { val: domainText }) },
+      { id: "range", plottable: false, html: window.t("math.range", { val: rangeText }) },
+      { id: "xIntercept", plottable: hasXInt, defaultVisible: false, html: xInterceptText },
+      { id: "yIntercept", plottable: hasYInt, defaultVisible: false, html: yInterceptText }
+    ];
+  },
+  getLiveValuesHTML(p) {
+    return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
   },
   getDefaultTrackerX(p) {
     return -p.b / p.signX;
@@ -272,6 +284,63 @@ window.registerTopic({
     ctx.stroke();
     ctx.restore();
 
+    const canvasEngine = window.LabCore && window.LabCore.canvas;
+    const vis = canvasEngine && typeof canvasEngine.getAnnotationVisibility === "function"
+      ? canvasEngine.getAnnotationVisibility()
+      : { showPoint: true, showLabels: true };
+    const isDetailVis = (id, def) => {
+      if (!isActive) return false;
+      if (canvasEngine && typeof canvasEngine.isDetailVisible === "function") {
+        return canvasEngine.isDetailVisible(id, def);
+      }
+      return vis.showLabels && def !== false;
+    };
+    const tc = window.getLabThemeColors();
+    const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+
+    if (canvasEngine && typeof canvasEngine.renderKeyMarker === "function") {
+      if (isDetailVis("endpoint", true)) {
+        const sxTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "b", 2, { negate: p.signX > 0 }) : fix(startX);
+        const syTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "c", 2) : fix(p.c);
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: startX,
+          y: p.c,
+          label: ["(", sxTok, "; ", syTok, ")"],
+          color: tc.accentPoint || plotColor,
+          align: p.signX > 0 ? "left" : "right",
+          valign: effA >= 0 ? "below" : "above",
+          view
+        });
+      }
+      if (isDetailVis("xIntercept", false) && Math.abs(effA) >= 1e-6) {
+        const target = -p.c / effA;
+        if (target >= 0) {
+          const xInt = (target * target - p.b) / p.signX;
+          canvasEngine.renderKeyMarker(ctx, width, height, {
+            x: xInt,
+            y: 0,
+            label: `(${fix(xInt)}; 0)`,
+            color: tc.accentPoint || plotColor,
+            align: "center",
+            valign: "below",
+            view
+          });
+        }
+      }
+      if (isDetailVis("yIntercept", false) && p.b >= 0) {
+        const yInt = effA * Math.sqrt(p.b) + p.c;
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: 0,
+          y: yInt,
+          label: `(0; ${fix(yInt)})`,
+          color: tc.accentPoint || plotColor,
+          align: "right",
+          valign: "middle",
+          view
+        });
+      }
+    }
+
     const tx = this.clampTrackerX(
       options && options.trackerX !== undefined ? options.trackerX : this.getDefaultTrackerX(p),
       p
@@ -314,7 +383,6 @@ window.registerTopic({
       }
     }
 
-    const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
     const dirSymbol = p.signX > 0 ? "≥" : "≤";
     return window.t("math.pointWithDomain", {
       x: fix(tx),

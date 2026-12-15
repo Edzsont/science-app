@@ -29,7 +29,7 @@
     getFormulaLatex(p, context) {
       return T.formatWaveLatex(String.raw`\arcsin`, p, context);
     },
-    getLiveValuesHTML(p) {
+    getLiveDetailItems(p) {
       const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
       const lv = (key) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, 2) : fix(p[key]));
       const dom = getDomainBounds(p);
@@ -44,10 +44,15 @@
         : (Math.abs(p.A) < 1e-9
             ? `[${lv("c")}, ${lv("c")}]`
             : `[${fix(p.c - halfRange)}, ${fix(p.c + halfRange)}]`);
-      return `${window.t("math.scaleA", { val: lv("A") })}<br>` +
-             `${T.formatFreqSummary(p)}<br>` +
-             `${window.t("math.domain", { val: domText })}<br>` +
-             `${window.t("math.range", { val: rangeText })}`;
+      return [
+        { id: "scale", plottable: false, html: window.t("math.scaleA", { val: lv("A") }) },
+        ...T.formatFreqDetailItems(p),
+        { id: "domain", plottable: false, html: window.t("math.domain", { val: domText }) },
+        { id: "range", plottable: false, html: window.t("math.range", { val: rangeText }) }
+      ];
+    },
+    getLiveValuesHTML(p) {
+      return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
     },
     getDefaultTrackerX(p) {
       const dom = getDomainBounds(p);
@@ -152,6 +157,7 @@
         }
         ctx.stroke();
         ctx.restore();
+        T.renderWaveDetailAnnotations(this, ctx, width, height, p, options, plotColor, "arcsin");
       }
 
       const tx = this.clampTrackerX(

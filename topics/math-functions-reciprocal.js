@@ -22,31 +22,47 @@ window.registerTopic({
     };
     const ltx = (key, opts) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key, opts) : String(fmt(p[key])));
     const fnCall = context && context.graphName && context.graphName.latexCall ? context.graphName.latexCall : "f(x)";
+    const a = fmt(p.a);
     const b = fmt(p.b);
     const c = fmt(p.c);
+    if (a === 0) {
+      return String.raw`${fnCall} = ${ltx("c")}`;
+    }
+    const signStr = a < 0 ? "-" : "";
     const denom = b === 0 ? "x" : `x ${b >= 0 ? "+" : "-"} ${ltx("b", { abs: true })}`;
     const outer = c === 0 ? "" : ` ${c >= 0 ? "+" : "-"} ${ltx("c", { abs: true })}`;
-    return String.raw`${fnCall} = \frac{${ltx("a")}}{${denom}}${outer}`;
+    return String.raw`${fnCall} = ${signStr}\frac{${ltx("a", { abs: true })}}{${denom}}${outer}`;
   },
-  getLiveValuesHTML(p) {
+  getLiveDetailItems(p) {
     const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
     const live = (key, d, opts) => (window.formatLabLiveVal ? window.formatLabLiveVal(p, key, d, opts) : fix(p[key]));
     const vxHtml = live("b", 2, { negate: true });
     const hyHtml = live("c", 2);
     if (Math.abs(p.a) < 1e-6) {
-      return `${window.t("math.degenerateLine", { vx: vxHtml })}<br>y = ${hyHtml}`;
+      return [
+        { id: "degenerate", plottable: false, html: window.t("math.degenerateLine", { vx: vxHtml }) },
+        { id: "constY", plottable: false, html: `y = ${hyHtml}` }
+      ];
     }
-    const xInt = Math.abs(p.c) >= 1e-6
+    const hasXInt = Math.abs(p.c) >= 1e-6;
+    const xInt = hasXInt
       ? window.t("math.xIntercept", { x: fix(-p.a / p.c - p.b) })
       : window.t("math.noXIntHorizAsym");
-    const yInt = Math.abs(p.b) >= 1e-6
+    const hasYInt = Math.abs(p.b) >= 1e-6;
+    const yInt = hasYInt
       ? window.t("math.yIntercept", { y: fix(p.a / p.b + p.c) })
       : window.t("math.noYIntVertAsym");
-    return `${window.t("math.verticalAsymptote", { x: vxHtml })}<br>` +
-           `${window.t("math.horizontalAsymptote", { y: hyHtml })}<br>` +
-           `${window.t("math.domain", { val: `x ≠ ${vxHtml}` })}<br>` +
-           `${window.t("math.range", { val: `y ≠ ${hyHtml}` })}<br>` +
-           `${xInt}<br>${yInt}`;
+    return [
+      { id: "vertAsymptote", plottable: true, defaultVisible: true, html: window.t("math.verticalAsymptote", { x: vxHtml }) },
+      { id: "horizAsymptote", plottable: true, defaultVisible: true, html: window.t("math.horizontalAsymptote", { y: hyHtml }) },
+      { id: "domain", plottable: false, html: window.t("math.domain", { val: `x ≠ ${vxHtml}` }) },
+      { id: "range", plottable: false, html: window.t("math.range", { val: `y ≠ ${hyHtml}` }) },
+      { id: "xIntercept", plottable: hasXInt, defaultVisible: false, html: xInt },
+      { id: "yIntercept", plottable: hasYInt, defaultVisible: false, html: yInt }
+    ];
+  },
+  getLiveValuesHTML(p) {
+    return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
   },
   getDefaultTrackerX(p) {
     return 1 - p.b;
@@ -147,11 +163,28 @@ window.registerTopic({
     const isDragging = Boolean(options && options.isDragging);
     const plotColor = (p && p.plotColor) || this.defaultColor;
 
-    if (window.renderAsymptotes) {
-      window.renderAsymptotes(ctx, width, height, view, {
-        vertical: [-p.b],
-        horizontal: [p.c]
-      });
+    const canvasEngine = window.LabCore && window.LabCore.canvas;
+    const vis = canvasEngine && typeof canvasEngine.getAnnotationVisibility === "function"
+      ? canvasEngine.getAnnotationVisibility()
+      : { showPoint: true, showLabels: true };
+    const isDetailVis = (id, def) => {
+      if (!isActive) return false;
+      if (canvasEngine && typeof canvasEngine.isDetailVisible === "function") {
+        return canvasEngine.isDetailVisible(id, def);
+      }
+      return vis.showLabels && def !== false;
+    };
+    const tc = window.getLabThemeColors();
+    const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+    const nonDegenerate = Math.abs(p.a) >= 1e-6;
+
+    if (nonDegenerate && window.renderAsymptotes) {
+      const asymCfg = {};
+      if (isDetailVis("vertAsymptote", true)) asymCfg.vertical = [-p.b];
+      if (isDetailVis("horizAsymptote", true)) asymCfg.horizontal = [p.c];
+      if (asymCfg.vertical || asymCfg.horizontal) {
+        window.renderAsymptotes(ctx, width, height, view, asymCfg);
+      }
     }
 
     const asymPx = cx - p.b * scale;
@@ -187,6 +220,33 @@ window.registerTopic({
     }
     ctx.stroke();
     ctx.restore();
+
+    if (nonDegenerate && canvasEngine && typeof canvasEngine.renderKeyMarker === "function") {
+      if (isDetailVis("xIntercept", false) && Math.abs(p.c) >= 1e-6) {
+        const xInt = -p.a / p.c - p.b;
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: xInt,
+          y: 0,
+          label: `(${fix(xInt)}; 0)`,
+          color: tc.accentPoint || plotColor,
+          align: "center",
+          valign: "below",
+          view
+        });
+      }
+      if (isDetailVis("yIntercept", false) && Math.abs(p.b) >= 1e-6) {
+        const yInt = p.a / p.b + p.c;
+        canvasEngine.renderKeyMarker(ctx, width, height, {
+          x: 0,
+          y: yInt,
+          label: `(0; ${fix(yInt)})`,
+          color: tc.accentPoint || plotColor,
+          align: "right",
+          valign: "middle",
+          view
+        });
+      }
+    }
 
     const tx = this.clampTrackerX(
       options && options.trackerX !== undefined ? options.trackerX : this.getDefaultTrackerX(p),
@@ -230,7 +290,6 @@ window.registerTopic({
       }
     }
 
-    const fix = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
     return window.t("math.pointExcludingX", {
       x: fix(tx),
       y: fix(ty),

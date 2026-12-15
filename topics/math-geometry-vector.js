@@ -28,7 +28,28 @@
     return cleanCoord(clean);
   }
 
+  function getAngleUnit(p) {
+    return p && p.angleUnit === "rad" ? "rad" : "deg";
+  }
+
+  function angleToRad(val, unit) {
+    const num = Number.isFinite(Number(val)) ? Number(val) : 0;
+    return unit === "rad" ? num : (num * Math.PI) / 180;
+  }
+
+  function radToAngle(rad, unit) {
+    return unit === "rad" ? rad : (rad * 180) / Math.PI;
+  }
+
+  function roundAngleForUnit(val, unit) {
+    const clean = Math.abs(val) < 1e-9 ? 0 : val;
+    return unit === "rad" ? Number(clean.toFixed(4)) : Number(clean.toFixed(2));
+  }
+
   function syncFromCartesian(p) {
+    const utils = window.LabCore && window.LabCore.utils;
+    const unit = getAngleUnit(p);
+    const turn = unit === "rad" ? 2 * Math.PI : 360;
     const rawVx = Number.isFinite(Number(p.vx)) ? Number(p.vx) : 0;
     const rawVy = Number.isFinite(Number(p.vy)) ? Number(p.vy) : 0;
     const vx = Math.abs(rawVx) < 1e-9 ? 0 : rawVx;
@@ -38,8 +59,14 @@
     p.vy = vy;
     p.mag = Number(mag.toFixed(3));
     if (mag > 1e-6) {
-      const deg = (Math.atan2(vy, vx) * 180) / Math.PI;
-      p.angle = Number(deg.toFixed(2));
+      const baseAngle = radToAngle(Math.atan2(vy, vx), unit);
+      const refAngle = Number.isFinite(Number(p._lastAngle))
+        ? Number(p._lastAngle)
+        : (Number.isFinite(Number(p.angle)) ? Number(p.angle) : baseAngle);
+      const cont = utils && typeof utils.closestCoterminalAngle === "function"
+        ? utils.closestCoterminalAngle(baseAngle, refAngle, turn)
+        : baseAngle;
+      p.angle = roundAngleForUnit(cont, unit);
     }
     p._lastVx = p.vx;
     p._lastVy = p.vy;
@@ -48,11 +75,12 @@
   }
 
   function syncFromPolar(p) {
+    const unit = getAngleUnit(p);
     const mag = Math.max(0, Number.isFinite(Number(p.mag)) ? Number(p.mag) : 0);
     const angle = Number.isFinite(Number(p.angle)) ? Number(p.angle) : 0;
-    const rad = (angle * Math.PI) / 180;
+    const rad = angleToRad(angle, unit);
     p.mag = Number(mag.toFixed(3));
-    p.angle = Number(angle.toFixed(2));
+    p.angle = roundAngleForUnit(angle, unit);
     p.vx = Number((mag * Math.cos(rad)).toFixed(3));
     p.vy = Number((mag * Math.sin(rad)).toFixed(3));
     if (Math.abs(p.vx) < 1e-9) p.vx = 0;
@@ -65,6 +93,12 @@
 
   function syncCoupledParams(p) {
     if (!p) return;
+    const utils = window.LabCore && window.LabCore.utils;
+    if (utils && typeof utils.syncAngleUnitForKey === "function") {
+      if (utils.syncAngleUnitForKey(p, "angle", "angleUnit")) {
+        p._lastAngle = p.angle;
+      }
+    }
     p.x0 = cleanCoord(Number.isFinite(Number(p.x0)) ? Number(p.x0) : 0);
     p.y0 = cleanCoord(Number.isFinite(Number(p.y0)) ? Number(p.y0) : 0);
     if (p._lastVx === undefined) {
@@ -86,6 +120,7 @@
   }
 
   function getVectorMetrics(p) {
+    const unit = getAngleUnit(p);
     const x0 = cleanCoord(Number.isFinite(Number(p && p.x0)) ? Number(p.x0) : 0);
     const y0 = cleanCoord(Number.isFinite(Number(p && p.y0)) ? Number(p.y0) : 0);
     const vx = Number.isFinite(Number(p && p.vx)) ? Number(p.vx) : 4;
@@ -93,11 +128,20 @@
     const endX = cleanCoord(x0 + vx);
     const endY = cleanCoord(y0 + vy);
     const mag = Math.hypot(vx, vy);
-    const rad = mag > 1e-9
-      ? Math.atan2(vy, vx)
-      : ((Number.isFinite(Number(p && p.angle)) ? Number(p.angle) : 0) * Math.PI) / 180;
+    const hasAngle = p && p.angle !== undefined && Number.isFinite(Number(p.angle));
+    const storedRad = hasAngle ? angleToRad(Number(p.angle), unit) : 0;
+    let rad;
+    if (mag > 1e-9) {
+      const atanRad = Math.atan2(vy, vx);
+      const utils = window.LabCore && window.LabCore.utils;
+      rad = hasAngle && utils && typeof utils.closestCoterminalAngle === "function"
+        ? utils.closestCoterminalAngle(atanRad, storedRad, 2 * Math.PI)
+        : atanRad;
+    } else {
+      rad = storedRad;
+    }
     const deg = (rad * 180) / Math.PI;
-    return { x0, y0, vx, vy, endX, endY, mag, rad, deg };
+    return { x0, y0, vx, vy, endX, endY, mag, rad, deg, unit };
   }
 
   function getOtherVectors(p, options) {
@@ -278,7 +322,43 @@
       { id: "vx", label: "vₓ - x component", min: -12, max: 12, step: 0.1, default: 4, unit: "" },
       { id: "vy", label: "vᵧ - y component", min: -12, max: 12, step: 0.1, default: 3, unit: "" },
       { id: "mag", label: "|v| - magnitude", min: 0, max: 17, step: 0.1, default: 5, strictMin: 0, unit: "" },
-      { id: "angle", label: "φ - angle", min: -180, max: 180, step: 1, default: 36.87, strictMin: -180, strictMax: 180, unit: "°" },
+      {
+        id: "angle",
+        label: "φ - angle",
+        min: -360,
+        max: 360,
+        step: 1,
+        default: 36.87,
+        unit: "°",
+        unitParam: "angleUnit",
+        unitDefault: "deg",
+        enablePiInput: true,
+        formatInputValue(val, p) {
+          const utils = window.LabCore && window.LabCore.utils;
+          return utils && utils.formatAngleInputDisplay
+            ? utils.formatAngleInputDisplay(val, p, "angleUnit")
+            : String(val);
+        },
+        getPresets(p) {
+          const utils = window.LabCore && window.LabCore.utils;
+          return utils && utils.getAnglePresets ? utils.getAnglePresets(p, "angleUnit") : [];
+        },
+        getReadoutRows(p) {
+          const utils = window.LabCore && window.LabCore.utils;
+          return utils && utils.getAngleReadoutRows ? utils.getAngleReadoutRows(p, "angle", "angleUnit") : [];
+        },
+        unitOptions: [
+          { label: "Degrees (°)", shortLabel: "°", value: "deg", min: -360, max: 360, step: 1 },
+          {
+            label: "Radians (rad)",
+            shortLabel: "rad",
+            value: "rad",
+            min: Number((-2 * Math.PI).toFixed(4)),
+            max: Number((2 * Math.PI).toFixed(4)),
+            step: 0.01
+          }
+        ]
+      },
       { id: "x0", label: "x₀ - start x", min: -12, max: 12, step: 0.1, default: 0, unit: "" },
       { id: "y0", label: "y₀ - start y", min: -12, max: 12, step: 0.1, default: 0, unit: "" }
     ],
@@ -338,7 +418,7 @@
       const y0Latex = window.formatLabLatexVal ? window.formatLabLatexVal(p, "y0") : String(fmtClean(v.y0));
       return String.raw`${vName} = (${vxLatex};\; ${vyLatex}), \quad |${vName}| = ${magStr}, \quad P_0 = (${x0Latex};\; ${y0Latex})`;
     },
-    getLiveValuesHTML(p, _simState, context) {
+    getLiveDetailItems(p, _simState, context) {
       const v = getVectorMetrics(p);
       const vHtml = context && context.graphName && context.graphName.htmlName
         ? context.graphName.htmlName
@@ -360,39 +440,54 @@
       const magLive = window.getLabParamFraction && window.getLabParamFraction(p, "mag") && window.formatLabLiveVal
         ? window.formatLabLiveVal(p, "mag", 2)
         : fixNum(v.mag);
-      const degLive = window.getLabParamFraction && window.getLabParamFraction(p, "angle") && window.formatLabLiveVal
+      const degLive = v.unit === "deg" && window.getLabParamFraction && window.getLabParamFraction(p, "angle") && window.formatLabLiveVal
         ? window.formatLabLiveVal(p, "angle", 1)
         : fixNum(v.deg, 1);
-      const unitLine = v.mag > 1e-6
-        ? window.t("math.vectorUnit", {
+
+      const tc = window.getLabThemeColors ? window.getLabThemeColors() : {};
+      const plotColor = (p && p.plotColor) || this.defaultColor || tc.defaultPlot;
+      const unitColor = window.pickLabDistinctColors
+        ? window.pickLabDistinctColors(plotColor, 1)[0]
+        : (tc.accent || plotColor);
+      const hasUnit = v.mag > 1e-6;
+      const unitLine = hasUnit
+        ? `<span class="live-detail-swatch" style="background:${unitColor}"></span>` +
+          window.t("math.vectorUnit", {
             ux: fixNum(v.vx / v.mag, 3),
             uy: fixNum(v.vy / v.mag, 3)
           })
         : window.t("math.vectorZeroUnit");
-      const lines = [
-        window.t("math.vectorComponents", { name: vHtml, vx: vxLive, vy: vyLive }),
-        window.t("math.vectorStart", { x: x0Live, y: y0Live }),
-        window.t("math.vectorEnd", { x: endXLive, y: endYLive }),
-        window.t("math.vectorMagnitude", { name: vHtml, mag: magLive }),
-        window.t("math.vectorAngle", { deg: degLive, rad: fixNum(v.rad, 3) }),
-        unitLine
+
+      const items = [
+        { id: "components", plottable: true, defaultVisible: true, html: window.t("math.vectorComponents", { name: vHtml, vx: vxLive, vy: vyLive }) },
+        { id: "startPoint", plottable: true, defaultVisible: true, html: window.t("math.vectorStart", { x: x0Live, y: y0Live }) },
+        { id: "endPoint", plottable: true, defaultVisible: true, html: window.t("math.vectorEnd", { x: endXLive, y: endYLive }) },
+        { id: "magnitude", plottable: true, defaultVisible: true, html: window.t("math.vectorMagnitude", { name: vHtml, mag: magLive }) },
+        { id: "angle", plottable: true, defaultVisible: true, html: window.t("math.vectorAngle", { deg: degLive, rad: fixNum(v.rad, 3) }) },
+        { id: "unitVector", plottable: hasUnit, defaultVisible: false, html: unitLine }
       ];
       if (context && Array.isArray(context.allTabParams) && context.allTabParams.length > 1) {
         const chains = findVectorChains(context.allTabParams);
         const activeIdx = typeof context.activeTabIndex === "number" ? context.activeTabIndex : -1;
         const activeChain = chains.find(c => c.links.some(l => l.idx === activeIdx)) || chains[0];
         if (activeChain) {
-          lines.push(
-            window.t("math.vectorChainSum", {
+          items.push({
+            id: "chainSum",
+            plottable: true,
+            defaultVisible: true,
+            html: window.t("math.vectorChainSum", {
               vx: fixNum(activeChain.sumVx),
               vy: fixNum(activeChain.sumVy),
               mag: fixNum(activeChain.sumMag),
               deg: fixNum(activeChain.sumDeg, 1)
             })
-          );
+          });
         }
       }
-      return lines.join("<br>");
+      return items;
+    },
+    getLiveValuesHTML(p, simState, context) {
+      return this.getLiveDetailItems(p, simState, context).map(item => item.html).join("<br>");
     },
     getInteractiveHandles(p) {
       const v = getVectorMetrics(p);
@@ -441,6 +536,16 @@
 
       p.vx = cleanCoord(Number((nextEndX - v.x0).toFixed(6)));
       p.vy = cleanCoord(Number((nextEndY - v.y0).toFixed(6)));
+      if (Math.hypot(p.vx, p.vy) > 1e-6) {
+        const utils = window.LabCore && window.LabCore.utils;
+        const unit = getAngleUnit(p);
+        const pointerRad = Math.atan2(p.vy, p.vx);
+        if (utils && typeof utils.computeContinuousAngleFromPointer === "function") {
+          p.angle = utils.computeContinuousAngleFromPointer(p.angle, unit, pointerRad, unit === "rad" ? 2 : 1);
+          p._lastAngle = p.angle;
+          p._dragDecimalMode = true;
+        }
+      }
       syncFromCartesian(p);
       return { paramsChanged: true };
     },
@@ -489,9 +594,10 @@
       const magTok = window.getLabParamFraction && window.getLabParamFraction(p, "mag") && window.formatLabCanvasVal
         ? window.formatLabCanvasVal(p, "mag", 2)
         : fixNum(v.mag);
-      const degTok = window.getLabParamFraction && window.getLabParamFraction(p, "angle") && window.formatLabCanvasVal
-        ? window.formatLabCanvasVal(p, "angle", 1)
-        : fixNum(v.deg, 1);
+      const utils = window.LabCore && window.LabCore.utils;
+      const angleReadout = utils && typeof utils.getAngleBadgeTokens === "function"
+        ? utils.getAngleBadgeTokens(p, "angle", "φ", "angleUnit")
+        : ["φ = ", fixNum(v.deg, 1), "°"];
       return {
         anchor: { x: v.x0, y: v.y0 },
         controls: [
@@ -514,7 +620,8 @@
             pivotY: v.y0,
             angleRad: v.rad,
             radiusPx: rotRadiusPx,
-            readout: ["φ = ", degTok, "°"]
+            showAngleFromZero: true,
+            readout: angleReadout
           }
         ]
       };
@@ -577,27 +684,35 @@
         const startVx = Number(info.startParams.vx) || 0;
         const startVy = Number(info.startParams.vy) || 0;
         const startMag = Math.hypot(startVx, startVy);
-        const startRad = startMag > 1e-9
-          ? Math.atan2(startVy, startVx)
-          : ((Number(info.startParams.angle) || 0) * Math.PI) / 180;
-        const ux = Math.cos(startRad);
-        const uy = Math.sin(startRad);
+        const unit = getAngleUnit(p);
+        const startAngleRad = startMag > 1e-9
+          ? angleToRad(Number(info.startParams.angle) || 0, unit)
+          : angleToRad(Number(info.startParams.angle) || 0, unit);
+        const dirRad = startMag > 1e-9 ? Math.atan2(startVy, startVx) : startAngleRad;
+        const ux = Math.cos(dirRad);
+        const uy = Math.sin(dirRad);
         const deltaMag = info.dxWorld * ux + info.dyWorld * uy;
         p.mag = Math.max(0, info.snapCoord(startMag + deltaMag, 0.05));
-        p.angle = Number(((startRad * 180) / Math.PI).toFixed(2));
+        p.angle = roundAngleForUnit(
+          Number.isFinite(Number(info.startParams.angle)) ? Number(info.startParams.angle) : radToAngle(dirRad, unit),
+          unit
+        );
         syncFromPolar(p);
         return { paramsChanged: true };
       }
       if (handleId === "rotate") {
-        const dx = info.worldX - startX0;
-        const dy = info.worldY - startY0;
-        if (Math.hypot(dx, dy) < 1e-6) return { paramsChanged: false };
-        const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+        const unit = getAngleUnit(p);
+        const nextRad = Number.isFinite(info.angleRad)
+          ? info.angleRad
+          : Math.atan2(info.worldY - startY0, info.worldX - startX0);
         const startVx = Number(info.startParams.vx) || 0;
         const startVy = Number(info.startParams.vy) || 0;
         const startMag = Math.hypot(startVx, startVy);
         p.mag = Number((startMag > 1e-9 ? startMag : (Number(info.startParams.mag) || 0)).toFixed(3));
-        p.angle = Math.round(deg * 10) / 10;
+        p.angle = unit === "rad"
+          ? Number((Math.round(nextRad * 100) / 100).toFixed(2))
+          : Math.round(((nextRad * 180) / Math.PI) * 10) / 10;
+        p._dragDecimalMode = true;
         syncFromPolar(p);
         return { paramsChanged: true };
       }
@@ -642,11 +757,26 @@
       const vis = canvasEngine && typeof canvasEngine.getAnnotationVisibility === "function"
         ? canvasEngine.getAnnotationVisibility()
         : { showPoint: true, showLabels: true };
+      const isDetailVis = (id, def) => {
+        if (!isActive) return false;
+        if (canvasEngine && typeof canvasEngine.isDetailVisible === "function") {
+          return canvasEngine.isDetailVisible(id, def);
+        }
+        return vis.showLabels && def !== false;
+      };
+
+      const showComponents = isDetailVis("components", true);
+      const showStart = isDetailVis("startPoint", true);
+      const showEnd = isDetailVis("endPoint", true);
+      const showMag = isDetailVis("magnitude", true);
+      const showAngle = isDetailVis("angle", true);
+      const showUnit = isDetailVis("unitVector", false);
+      const showChainSum = isDetailVis("chainSum", true);
 
       const hasOriginOffset = Math.abs(v.x0) > 1e-6 || Math.abs(v.y0) > 1e-6;
       if (isActive) {
         // Subtle local coordinate axes at starting point P0 = (x0, y0)
-        if (hasOriginOffset) {
+        if (hasOriginOffset && showComponents) {
           const minAxisX = Math.min(startPx - 28, tipPx - 14);
           const maxAxisX = Math.max(startPx + 36, tipPx + 18);
           const minAxisY = Math.min(startPy - 36, tipPy - 18);
@@ -666,7 +796,7 @@
         }
 
         // Orthogonal projection legs (x0, y0) -> (x0 + vx, y0) -> (x0 + vx, y0 + vy)
-        if (Math.abs(v.vx) > 1e-4 && Math.abs(v.vy) > 1e-4) {
+        if (showComponents && Math.abs(v.vx) > 1e-4 && Math.abs(v.vy) > 1e-4) {
           ctx.save();
           ctx.strokeStyle = plotColor;
           ctx.globalAlpha = 0.45;
@@ -695,7 +825,7 @@
           }
           ctx.restore();
 
-          if (vis.showLabels && legX >= 42) {
+          if (legX >= 42) {
             const vxTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "vx", 2) : fixNum(v.vx);
             drawVectorBadge(
               ctx,
@@ -708,7 +838,7 @@
               { align: "center", valign: v.vy >= 0 ? "below" : "above", anchorRadius: 5 }
             );
           }
-          if (vis.showLabels && legY >= 42) {
+          if (legY >= 42) {
             const vyTok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "vy", 2) : fixNum(v.vy);
             drawVectorBadge(
               ctx,
@@ -723,44 +853,24 @@
           }
         }
 
-        // Direction angle arc around initial position (x0, y0)
-        if (v.mag > 1e-4 && lenPx >= 26) {
+        // Continuous direction angle arc around initial position (x0, y0)
+        if (showAngle && v.mag > 1e-4 && lenPx >= 26) {
           const arcR = Math.min(34, Math.max(18, lenPx * 0.35));
-          ctx.save();
-          ctx.strokeStyle = plotColor;
-          if (Math.abs(v.x0) > 1e-6 || Math.abs(v.y0) > 1e-6) {
-            ctx.globalAlpha = 0.35;
-            ctx.lineWidth = 1.2;
-            ctx.setLineDash([4, 3]);
-            ctx.beginPath();
-            ctx.moveTo(startPx, startPy);
-            ctx.lineTo(startPx + arcR + 10, startPy);
-            ctx.stroke();
-            ctx.setLineDash([]);
-          }
-          ctx.globalAlpha = 0.72;
-          ctx.lineWidth = 1.7;
-          ctx.beginPath();
-          ctx.arc(startPx, startPy, arcR, 0, -v.rad, v.rad >= 0);
-          ctx.stroke();
-          ctx.restore();
-
-          if (vis.showLabels) {
-            const bisectorAngle = -v.rad / 2;
-            const lblR = arcR + 14;
-            const degTok = window.getLabParamFraction && window.getLabParamFraction(p, "angle") && window.formatLabCanvasVal
-              ? window.formatLabCanvasVal(p, "angle", 1)
-              : fixNum(v.deg, 1);
-            drawVectorBadge(
-              ctx,
-              width,
-              height,
-              startPx + lblR * Math.cos(bisectorAngle),
-              startPy + lblR * Math.sin(bisectorAngle),
-              ["φ = ", degTok, "°"],
-              plotColor,
-              { align: "center", valign: "middle", anchorRadius: 4 }
-            );
+          const utils = window.LabCore && window.LabCore.utils;
+          const labelTokens = utils && typeof utils.getAngleBadgeTokens === "function"
+            ? utils.getAngleBadgeTokens(p, "angle", "φ", "angleUnit")
+            : ["φ = ", fixNum(v.deg, 1), "°"];
+          if (canvasEngine && typeof canvasEngine.renderContinuousAngleArc === "function") {
+            canvasEngine.renderContinuousAngleArc(ctx, width, height, {
+              pivotPx: startPx,
+              pivotPy: startPy,
+              rad: v.rad,
+              arcRadius: arcR,
+              drawRefRay: Math.abs(v.x0) > 1e-6 || Math.abs(v.y0) > 1e-6,
+              refLength: arcR + 12,
+              color: plotColor,
+              labelTokens
+            });
           }
         }
       }
@@ -866,8 +976,56 @@
         if (snappedTip) drawSnapRing(tipPx, tipPy);
       }
 
+      // Unit vector arrow û (when checked)
+      if (showUnit && v.mag > 1e-6) {
+        const unitColor = window.pickLabDistinctColors
+          ? window.pickLabDistinctColors(plotColor, 1)[0]
+          : (tc.accent || plotColor);
+        const ux = v.vx / v.mag;
+        const uy = v.vy / v.mag;
+        const uTipPx = cx + (v.x0 + ux) * scale;
+        const uTipPy = cy - (v.y0 + uy) * scale;
+        const uLenPx = Math.hypot(uTipPx - startPx, uTipPy - startPy);
+        if (uLenPx > 3) {
+          const dux = (uTipPx - startPx) / uLenPx;
+          const duy = (uTipPy - startPy) / uLenPx;
+          const headLen = Math.min(uLenPx * 0.45, 10);
+          const headW = headLen * 0.5;
+          const pX = -duy;
+          const pY = dux;
+          ctx.save();
+          ctx.strokeStyle = unitColor;
+          ctx.fillStyle = unitColor;
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(startPx, startPy);
+          ctx.lineTo(uTipPx - dux * (headLen * 0.8), uTipPy - duy * (headLen * 0.8));
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(uTipPx, uTipPy);
+          ctx.lineTo(uTipPx - dux * headLen + pX * headW, uTipPy - duy * headLen + pY * headW);
+          ctx.lineTo(uTipPx - dux * headLen - pX * headW, uTipPy - duy * headLen - pY * headW);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          drawVectorBadge(
+            ctx,
+            width,
+            height,
+            uTipPx,
+            uTipPy,
+            ["û = (", fixNum(ux, 2), "; ", fixNum(uy, 2), ")"],
+            unitColor,
+            { align: ux >= 0 ? "right" : "left", valign: uy >= 0 ? "below" : "above", anchorRadius: 6 }
+          );
+        }
+      }
+
       // Resultant sum vector(s) whenever a head-to-tail vector chain exists
-      if (isActive && options && Array.isArray(options.allTabParams) && options.allTabParams.length > 1) {
+      if (showChainSum && options && Array.isArray(options.allTabParams) && options.allTabParams.length > 1) {
         const chains = findVectorChains(options.allTabParams);
         const sumColor = tc.pillText;
         for (const chain of chains) {
@@ -920,33 +1078,31 @@
             ctx.restore();
           }
 
-          if (vis.showLabels) {
-            if (chain.isClosedLoop) {
-              drawVectorBadge(
-                ctx,
-                width,
-                height,
-                cStartPx,
-                cStartPy,
-                ["Σ = (0; 0)"],
-                sumColor,
-                { align: "center", valign: "below", anchorRadius: 10 }
-              );
-            } else {
-              const sumTokens = cLenPx >= 85
-                ? ["Σ = (", fixNum(chain.sumVx), "; ", fixNum(chain.sumVy), ") | |Σ| = ", fixNum(chain.sumMag)]
-                : ["Σ = (", fixNum(chain.sumVx), "; ", fixNum(chain.sumVy), ")"];
-              drawVectorBadge(
-                ctx,
-                width,
-                height,
-                (cStartPx + cEndPx) / 2,
-                (cStartPy + cEndPy) / 2,
-                sumTokens,
-                sumColor,
-                { align: "center", valign: chain.sumVy >= 0 ? "below" : "above", anchorRadius: 8 }
-              );
-            }
+          if (chain.isClosedLoop) {
+            drawVectorBadge(
+              ctx,
+              width,
+              height,
+              cStartPx,
+              cStartPy,
+              ["Σ = (0; 0)"],
+              sumColor,
+              { align: "center", valign: "below", anchorRadius: 10 }
+            );
+          } else {
+            const sumTokens = cLenPx >= 85
+              ? ["Σ = (", fixNum(chain.sumVx), "; ", fixNum(chain.sumVy), ") | |Σ| = ", fixNum(chain.sumMag)]
+              : ["Σ = (", fixNum(chain.sumVx), "; ", fixNum(chain.sumVy), ")"];
+            drawVectorBadge(
+              ctx,
+              width,
+              height,
+              (cStartPx + cEndPx) / 2,
+              (cStartPy + cEndPy) / 2,
+              sumTokens,
+              sumColor,
+              { align: "center", valign: chain.sumVy >= 0 ? "below" : "above", anchorRadius: 8 }
+            );
           }
         }
       }
@@ -955,7 +1111,7 @@
 
       // Magnitude midpoint badge, shifted origin P0 badge & active tip local coordinates pill
       if (isActive) {
-        if (vis.showLabels && hasOriginOffset) {
+        if (showStart) {
           const x0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "x0", 2) : fixNum(v.x0);
           const y0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "y0", 2) : fixNum(v.y0);
           drawVectorBadge(
@@ -970,7 +1126,7 @@
           );
         }
 
-        if (vis.showLabels && lenPx >= 64) {
+        if (showMag && lenPx >= 64) {
           const magTok = window.getLabParamFraction && window.getLabParamFraction(p, "mag") && window.formatLabCanvasVal
             ? window.formatLabCanvasVal(p, "mag", 2)
             : fixNum(v.mag);
@@ -986,25 +1142,27 @@
           );
         }
 
-        const vxFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "vx") : null;
-        const vyFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "vy") : null;
-        if (canvasEngine && typeof canvasEngine.renderMovingObjectLabel === "function") {
-          canvasEngine.renderMovingObjectLabel(ctx, width, height, {
-            x: v.endX,
-            y: v.endY,
-            displayX: v.vx,
-            displayY: v.vy,
-            prefixTokens: hasOriginOffset ? [{ text: vCanvas, underline: true }, " = "] : null,
-            xFraction: vxFrac,
-            yFraction: vyFrac,
-            color: plotColor,
-            view,
-            unit: "",
-            tabIndex: options && options.tabIndex,
-            hideLabel: Boolean(options && options.hideLabel),
-            isLabelHovered: Boolean(options && options.isLabelHovered),
-            hitRadius: 12
-          });
+        if (showEnd) {
+          const vxFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "vx") : null;
+          const vyFrac = window.getLabParamFraction ? window.getLabParamFraction(p, "vy") : null;
+          if (canvasEngine && typeof canvasEngine.renderMovingObjectLabel === "function") {
+            canvasEngine.renderMovingObjectLabel(ctx, width, height, {
+              x: v.endX,
+              y: v.endY,
+              displayX: v.vx,
+              displayY: v.vy,
+              prefixTokens: hasOriginOffset ? [{ text: vCanvas, underline: true }, " = "] : null,
+              xFraction: vxFrac,
+              yFraction: vyFrac,
+              color: plotColor,
+              view,
+              unit: "",
+              tabIndex: options && options.tabIndex,
+              hideLabel: Boolean(options && options.hideLabel),
+              isLabelHovered: Boolean(options && options.isLabelHovered),
+              hitRadius: 12
+            });
+          }
         }
       }
 

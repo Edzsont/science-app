@@ -302,7 +302,7 @@
     const { scale, cx, cy } = getMetrics(width, height, view);
     const worldX = (mx - cx) / scale;
     const worldY = (cy - my) / scale;
-    return {
+    const state = {
       handleId: handle.id,
       kind: handle.kind,
       startWorldX: worldX,
@@ -311,6 +311,22 @@
       startScreenY: my,
       startParams: { ...p }
     };
+    if (handle.kind === "rotate") {
+      const pivotWorldX = handle.pivotWorldX !== undefined
+        ? handle.pivotWorldX
+        : (handle.pivotPx !== undefined ? (handle.pivotPx - cx) / scale : 0);
+      const pivotWorldY = handle.pivotWorldY !== undefined
+        ? handle.pivotWorldY
+        : (handle.pivotPy !== undefined ? (cy - handle.pivotPy) / scale : 0);
+      const startPointerRad = Math.atan2(worldY - pivotWorldY, worldX - pivotWorldX);
+      const startAngleRad = Number.isFinite(handle.angleRad) ? handle.angleRad : startPointerRad;
+      state.pivotWorldX = pivotWorldX;
+      state.pivotWorldY = pivotWorldY;
+      state.startAngleRad = startAngleRad;
+      state.lastPointerRad = startPointerRad;
+      state.accumAngleRad = startAngleRad;
+    }
+    return state;
   }
 
   function applyDrag(topic, p, width, height, view, dragState, mx, my, options) {
@@ -328,6 +344,20 @@
     const snapToGrid = Boolean(options && options.snapToGrid);
     const { stepX: gridStepX, stepY: gridStepY } = getGridSteps(scale, topic);
 
+    let angleRad = dragState.accumAngleRad;
+    let deltaAngleRad = 0;
+    if (dragState.kind === "rotate") {
+      const pX = Number.isFinite(dragState.pivotWorldX) ? dragState.pivotWorldX : 0;
+      const pY = Number.isFinite(dragState.pivotWorldY) ? dragState.pivotWorldY : 0;
+      const curPointerRad = Math.atan2(worldY - pY, worldX - pX);
+      const prevPtr = Number.isFinite(dragState.lastPointerRad) ? dragState.lastPointerRad : curPointerRad;
+      const stepDelta = Math.atan2(Math.sin(curPointerRad - prevPtr), Math.cos(curPointerRad - prevPtr));
+      dragState.lastPointerRad = curPointerRad;
+      dragState.accumAngleRad = (Number.isFinite(dragState.accumAngleRad) ? dragState.accumAngleRad : 0) + stepDelta;
+      angleRad = dragState.accumAngleRad;
+      deltaAngleRad = angleRad - (Number.isFinite(dragState.startAngleRad) ? dragState.startAngleRad : 0);
+    }
+
     const info = {
       handleId: dragState.handleId,
       kind: dragState.kind,
@@ -337,6 +367,8 @@
       dyWorld,
       dxPx,
       dyPx,
+      angleRad,
+      deltaAngleRad,
       scale,
       zoom,
       snapToGrid,
@@ -445,8 +477,8 @@
     if (!textOrTokens) return;
     const tc = getThemeColors();
     const canvasEngine = window.LabCore && window.LabCore.canvas;
-    const baseFont = "600 11px monospace";
-    const fracFont = "600 10.5px monospace";
+    const baseFont = "600 13px monospace";
+    const fracFont = "600 11.5px monospace";
     const isStacked = Boolean(
       canvasEngine &&
       typeof canvasEngine.hasStackedFractionToken === "function" &&
@@ -459,9 +491,9 @@
       : (canvasEngine && typeof canvasEngine.measureRichBadgeText === "function"
           ? canvasEngine.measureRichBadgeText(ctx, textOrTokens, baseFont)
           : ctx.measureText(String(textOrTokens)).width);
-    const padX = 7;
+    const padX = 8;
     const boxW = Math.ceil(textW + padX * 2);
-    const boxH = isStacked ? 31 : 20;
+    const boxH = isStacked ? 35 : 23;
 
     let lx = px + 12;
     let ly = py - boxH - 8;
@@ -544,22 +576,45 @@
         ctx.stroke();
 
         const screenAngle = -h.angleRad;
-        if (h.showAngleFromZero && Math.abs(h.angleRad) >= 0.03) {
+        if (h.showAngleFromZero && Math.abs(h.angleRad) >= 1e-4) {
           const innerR = Math.max(22, Math.min(40, h.arcRadius * 0.56));
+          const twoPi = 2 * Math.PI;
+          const absRad = Math.abs(h.angleRad);
+          const fullTurns = Math.floor((absRad + 1e-4) / twoPi);
+          const rem = absRad % twoPi;
+          let arcRad = 0;
+          let extraTurns = 0;
+          if (Math.abs(rem) < 1e-4 || Math.abs(rem - twoPi) < 1e-4) {
+            arcRad = h.angleRad > 0 ? twoPi : -twoPi;
+            extraTurns = Math.max(0, fullTurns - 1);
+          } else {
+            arcRad = h.angleRad > 0 ? rem : -rem;
+            extraTurns = fullTurns;
+          }
           ctx.setLineDash([]);
-          ctx.fillStyle = plotColor;
-          ctx.globalAlpha = emph ? 0.14 : 0.06;
-          ctx.beginPath();
-          ctx.moveTo(h.pivotPx, h.pivotPy);
-          ctx.arc(h.pivotPx, h.pivotPy, innerR, 0, screenAngle, h.angleRad >= 0);
-          ctx.closePath();
-          ctx.fill();
+          if (Math.abs(arcRad) > 1e-4) {
+            ctx.fillStyle = plotColor;
+            ctx.globalAlpha = emph ? 0.14 : 0.06;
+            ctx.beginPath();
+            ctx.moveTo(h.pivotPx, h.pivotPy);
+            ctx.arc(h.pivotPx, h.pivotPy, innerR, 0, -arcRad, arcRad > 0);
+            ctx.closePath();
+            ctx.fill();
 
-          ctx.globalAlpha = emph ? 0.85 : 0.62;
-          ctx.lineWidth = emph ? 2 : 1.6;
-          ctx.beginPath();
-          ctx.arc(h.pivotPx, h.pivotPy, innerR, 0, screenAngle, h.angleRad >= 0);
-          ctx.stroke();
+            ctx.globalAlpha = emph ? 0.85 : 0.62;
+            ctx.lineWidth = emph ? 2 : 1.6;
+            ctx.beginPath();
+            ctx.arc(h.pivotPx, h.pivotPy, innerR, 0, -arcRad, arcRad > 0);
+            ctx.stroke();
+          }
+          const ringCount = Math.min(3, extraTurns);
+          for (let tIdx = 1; tIdx <= ringCount; tIdx++) {
+            ctx.globalAlpha = Math.max(0.2, (emph ? 0.55 : 0.35) - tIdx * 0.08);
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(h.pivotPx, h.pivotPy, innerR + tIdx * 4.5, 0, twoPi);
+            ctx.stroke();
+          }
         }
 
         // Swept angle arc around pivot

@@ -12,6 +12,9 @@ window.LabI18n.registerLocale("hu", {
   },
   ui: {
     toggleTopicsAria: "Témakörök váltása",
+    resizeSidebarAria: "Oldalsáv szélességének módosítása",
+    resizeInspectorAria: "Jobb oldali panel szélességének módosítása",
+    resizeHandleTitle: "Húzd az átméretezéshez · Dupla kattintás az alaphelyzethez",
     themeSwitchAria: "Világos vagy sötét mód váltása",
     themeLight: "Világos",
     themeDark: "Sötét",
@@ -120,8 +123,11 @@ window.LabI18n.registerLocale("hu", {
     pointExcludingX: "Pont: ({x}; {y}) | x ≠ {vx}",
     slope: "Meredekség: m = {m}",
     slopeTangent: "Meredekség: m = tan(φ) = {m}",
+    verticalLineSlope: "Meredekség: nem értelmezett (függőleges egyenes)",
     inclinationAngle: "Hajlásszög: φ = {deg}° ({rad} rad)",
     yIntercept: "y-tengelymetszet: (0, {y})",
+    yInterceptAll: "y-tengelymetszet: minden valós y",
+    noYIntercept: "Nincs y-tengelymetszet",
     xIntercept: "Zérushely: ({x}, 0)",
     xInterceptAll: "Zérushely: minden valós x",
     xInterceptsAll: "Zérushelyek: minden valós x",
@@ -185,6 +191,36 @@ window.LabI18n.registerLocale("hu", {
     circleYInterceptOne: "y-tengelymetszet (érintő): (0; {y})",
     circleNoYIntercepts: "Nincs y-tengelymetszet",
     circleOverlay: "C({h}; {k}) | r = {r} | P({x}; {y})",
+    ellipseCenter: "Középpont: C({h}; {k})",
+    ellipseSemiAxes: "Féltengelyek: a = {a}, b = {b} (tengelyek: {major}, {minor})",
+    ellipseFocalEcc: "Lineáris excentricitás: c = {c} | Excentricitás: ε = {ecc}",
+    ellipseFociTwo: "Fókuszpontok: F₁({x1}; {y1}), F₂({x2}; {y2})",
+    ellipseFociCoincident: "Fókuszpontok: F₁ = F₂ = C({h}; {k}) (kör esete)",
+    ellipseAreaPerim: "Terület: {area} | Kerület ≈ {perim}",
+    ellipsePointOn: "P pont: ({x}; {y}) | φ = {deg}°",
+    ellipseOverlay: "C({h}; {k}) | a = {a}, b = {b} | P({x}; {y})",
+    parabolaOpensUp: "Felfelé nyitott (+y)",
+    parabolaOpensDown: "Lefelé nyitott (−y)",
+    parabolaOpensRight: "Jobbra nyitott (+x)",
+    parabolaOpensLeft: "Balra nyitott (−x)",
+    parabolaVertex: "Csúcspont: V({h}; {k})",
+    parabolaFocus: "Fókuszpont: F({x}; {y})",
+    parabolaDirectrixAxis: "Vezéregyenes: {dir} | Tengely: {axis}",
+    parabolaLatusRectum: "Fókuszparaméter: p = {p} | Latus rectum: {lr}",
+    parabolaPointOn: "P pont: ({x}; {y}) | d = {d}",
+    parabolaDegenerateVertical: "Elfajult kettős egyenes (p = 0): x = {h}",
+    parabolaDegenerateHorizontal: "Elfajult kettős egyenes (p = 0): y = {k}",
+    parabolaOverlay: "V({h}; {k}) | p = {p} | P({x}; {y})",
+    hyperbolaOrientHoriz: "Valós tengely: vízszintes (bal/jobb ágak)",
+    hyperbolaOrientVert: "Valós tengely: függőleges (alsó/felső ágak)",
+    hyperbolaCenter: "Középpont: C({h}; {k})",
+    hyperbolaAxes: "Féltengelyek: a = {a}, b = {b} (valós {trans}, képzetes {conj})",
+    hyperbolaFocalEcc: "Lineáris excentricitás: c = {c} | Excentricitás: ε = {ecc}",
+    hyperbolaVertices: "Csúcspontok: V₁({x1}; {y1}), V₂({x2}; {y2})",
+    hyperbolaFoci: "Fókuszpontok: F₁({x1}; {y1}), F₂({x2}; {y2})",
+    hyperbolaAsymptotes: "Aszimptoták: {expr}",
+    hyperbolaPointOn: "P pont: ({x}; {y}) | s = {s}",
+    hyperbolaOverlay: "C({h}; {k}) | a = {a}, b = {b} | P({x}; {y})",
     vectorComponents: "Komponensek: {name} = ({vx}; {vy})",
     vectorStart: "Kezdőpont: P₀ = ({x}; {y})",
     vectorEnd: "Végpont: P₁ = ({x}; {y})",
@@ -232,7 +268,10 @@ window.LabI18n.registerLocale("hu", {
     deltaXMarker: "Δx = {val} m",
     cyclotronCenterMarker: "C ({x}; {y})",
     cyclotronRadiusMarker: "r_c = {val} m",
-    maxDispMarker: "d_max = {val} m"
+    maxDispMarker: "d_max = {val} m",
+    startSummary: "Kezdőpont: P₀({x}; {y})",
+    flightTimeMarker: "t = {val} s",
+    maxDispSummary: "Max. elmozdulás: d_max = {val} m"
   },
   topics: {
     "linear-explorer": {
@@ -295,6 +334,52 @@ window.LabI18n.registerLocale("hu", {
         k: "k - középpont y",
         r: "r - sugár",
         pointAngle: "φ - pont szöge"
+      }
+    },
+    "ellipse-explorer": {
+      title: "Ellipszis",
+      description: "Húzd a C(h; k) középpontot, az a és b féltengely-fogantyúkat, a fókuszokat vagy az ellipszis P(x; y) pontját az (x − h)²/a² + (y − k)²/b² = 1 egyenlet, a fókuszok és az excentricitás vizsgálatához.",
+      sliders: {
+        h: "h - középpont x",
+        k: "k - középpont y",
+        a: "a - x féltengely",
+        b: "b - y féltengely",
+        f1x: "F₁ₓ - 1. fókusz x",
+        f1y: "F₁ᵧ - 1. fókusz y",
+        f2x: "F₂ₓ - 2. fókusz x",
+        f2y: "F₂ᵧ - 2. fókusz y",
+        pointAngle: "φ - paraméterszög"
+      }
+    },
+    "parabola-explorer": {
+      title: "Parabola",
+      description: "Húzd a V(h; k) csúcspontot, az F fókuszt, a p fókuszparamétert vagy a görbe P(x; y) pontját az y = 1/(2p)(x − h)² + k és x = 1/(2p)(y − k)² + h egyenletek, a fókusz és a vezéregyenes vizsgálatához.",
+      sliders: {
+        orientation: "tengelyirány",
+        h: "h - csúcspont x",
+        k: "k - csúcspont y",
+        p: "p - fókusz-vezéregyenes távolság",
+        fx: "Fₓ - fókusz x",
+        fy: "Fᵧ - fókusz y",
+        branch: "aktív ág",
+        pointD: "d - távolság a fókusztól/vezéregyenestől"
+      }
+    },
+    "hyperbola-explorer": {
+      title: "Hiperbola",
+      description: "Húzd a C(h; k) középpontot, az a és b féltengely-fogantyúkat, a fókuszokat vagy a hiperbola P(x; y) pontját a két tájolás, a fókuszok, az excentricitás és az aszimptoták vizsgálatához.",
+      sliders: {
+        orientation: "valós tengely",
+        h: "h - középpont x",
+        k: "k - középpont y",
+        a: "a - x féltengely",
+        b: "b - y féltengely",
+        f1x: "F₁ₓ - 1. fókusz x",
+        f1y: "F₁ᵧ - 1. fókusz y",
+        f2x: "F₂ₓ - 2. fókusz x",
+        f2y: "F₂ᵧ - 2. fókusz y",
+        branch: "aktív ág",
+        pointS: "s - ágparaméter"
       }
     },
     "vector-explorer": {

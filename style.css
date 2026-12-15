@@ -259,15 +259,76 @@ body {
 /* Workspace Layout */
 .workspace {
   display: grid;
-  grid-template-columns: 240px 1fr 330px;
+  grid-template-columns: var(--sidebar-width, 240px) 6px minmax(320px, 1fr) 6px var(--inspector-width, 330px);
   flex: 1;
   overflow: hidden;
 }
 
+.column-resizer {
+  position: relative;
+  width: 6px;
+  background: var(--surface);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  z-index: 4;
+}
+
+.column-resizer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--border);
+  transform: translateX(-50%);
+  transition: width 0.12s ease, background-color 0.12s ease;
+}
+
+.column-resizer::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--text-muted);
+  opacity: 0.35;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.12s ease, background-color 0.12s ease, height 0.12s ease;
+}
+
+.column-resizer:hover::before,
+.column-resizer:focus-visible::before,
+.column-resizer.dragging::before {
+  width: 2px;
+  background: var(--primary);
+}
+
+.column-resizer:hover::after,
+.column-resizer:focus-visible::after,
+.column-resizer.dragging::after {
+  opacity: 0.95;
+  height: 40px;
+  background: var(--primary);
+}
+
+.column-resizer:focus-visible {
+  outline: none;
+}
+
+body.resizing-columns,
+body.resizing-columns * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
 /* Sidebar */
 .sidebar {
+  min-width: 0;
   background: var(--surface);
-  border-right: 1px solid var(--border);
   padding: 14px 16px;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -487,6 +548,7 @@ body {
 
 /* Center Stage */
 .stage {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   padding: 14px 18px 16px;
@@ -723,9 +785,9 @@ body {
   background: var(--overlay-bg);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 5px 10px;
+  padding: 5px 11px;
   color: var(--text);
-  font-size: 0.84rem;
+  font-size: 0.9rem;
   backdrop-filter: blur(6px);
   max-width: 100%;
   overflow: hidden;
@@ -754,7 +816,7 @@ body {
 }
 
 .canvas-formula-tag {
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--text-muted);
   flex-shrink: 0;
@@ -765,7 +827,7 @@ body {
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
-  font-size: 0.86rem;
+  font-size: 0.92rem;
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
@@ -944,13 +1006,13 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 3px 6px;
+  padding: 4px 7px;
   border-radius: 7px;
   border: 1.6px solid var(--primary);
   background: var(--overlay-bg);
   color: var(--text);
   font-family: monospace;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   backdrop-filter: blur(6px);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
@@ -963,7 +1025,7 @@ body {
 }
 
 .point-editor-input {
-  width: 60px;
+  width: 64px;
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
@@ -971,7 +1033,7 @@ body {
   padding: 2px 5px;
   font-family: monospace;
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   text-align: center;
   outline: none;
@@ -990,8 +1052,8 @@ body {
 
 /* Inspector Panel */
 .inspector {
+  min-width: 0;
   background: var(--surface);
-  border-left: 1px solid var(--border);
   padding: 16px;
   overflow-y: auto;
   display: flex;
@@ -1075,10 +1137,73 @@ body {
 
 .live-values {
   margin-top: 10px;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
   color: var(--success);
   line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.live-detail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.live-detail-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  user-select: text;
+  width: 100%;
+  border-radius: 5px;
+  padding: 1px 2px;
+  transition: background 0.12s;
+}
+
+.live-detail-toggle:hover {
+  background: var(--primary-soft);
+}
+
+.live-detail-checkbox {
+  appearance: auto;
+  accent-color: var(--primary);
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.live-detail-checkbox:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.live-detail-row.static {
+  padding: 1px 2px 1px 25px;
+}
+
+.live-detail-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.live-detail-row.is-unchecked .live-detail-text {
+  color: var(--text-muted);
+}
+
+.live-detail-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
 }
 
 .sliders-card-header {
@@ -1860,6 +1985,10 @@ input[type="range"] {
   .workspace {
     grid-template-columns: 1fr;
     overflow: visible;
+  }
+
+  .column-resizer {
+    display: none;
   }
 
   .mobile-only {

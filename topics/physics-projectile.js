@@ -1,22 +1,26 @@
 (function () {
   function computeKinematics(p) {
-    const x0 = Number.isFinite(Number(p.x0)) ? Number(p.x0) : 0;
-    const y0 = Number.isFinite(Number(p.y0)) ? Math.max(0, Number(p.y0)) : 0;
-    const v0 = Number.isFinite(Number(p.v0)) ? Number(p.v0) : 25;
-    const angle = Number.isFinite(Number(p.angle)) ? Number(p.angle) : 45;
-    const g = Number.isFinite(Number(p.g)) ? Math.max(0.1, Number(p.g)) : 9.8;
+    const unit = p && p.angleUnit === "rad" ? "rad" : "deg";
+    const x0 = Number.isFinite(Number(p && p.x0)) ? Number(p.x0) : 0;
+    const y0 = Number.isFinite(Number(p && p.y0)) ? Math.max(0, Number(p.y0)) : 0;
+    const v0 = Number.isFinite(Number(p && p.v0)) ? Number(p.v0) : 25;
+    const defaultAngle = unit === "rad" ? Math.PI / 4 : 45;
+    const angle = Number.isFinite(Number(p && p.angle)) ? Number(p.angle) : defaultAngle;
+    const g = Number.isFinite(Number(p && p.g)) ? Math.max(0.1, Number(p.g)) : 9.8;
 
-    const rad = (angle * Math.PI) / 180;
+    const rad = unit === "rad" ? angle : (angle * Math.PI) / 180;
+    const deg = unit === "deg" ? angle : (angle * 180) / Math.PI;
     const vx = v0 * Math.cos(rad);
     const vy = v0 * Math.sin(rad);
     const tPeak = Math.max(0, vy / g);
     const xPeak = x0 + vx * tPeak;
-    const maxH = y0 + (vy * vy) / (2 * g);
-    const tFlight = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * y0))) / g;
+    const maxH = vy > 0 ? y0 + (vy * vy) / (2 * g) : y0;
+    const rawTFlight = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * y0))) / g;
+    const tFlight = rawTFlight > 1e-9 ? rawTFlight : 0;
     const dxTotal = vx * tFlight;
     const xLand = x0 + dxTotal;
 
-    return { x0, y0, v0, angle, g, vx, vy, tPeak, xPeak, maxH, tFlight, dxTotal, xLand };
+    return { x0, y0, v0, angle, unit, rad, deg, g, vx, vy, tPeak, xPeak, maxH, tFlight, dxTotal, xLand };
   }
 
   function evalAtTime(k, t) {
@@ -64,7 +68,43 @@
       { id: "x0", label: "Initial Position (x₀)", min: -30, max: 30, step: 1, default: 0, unit: "m" },
       { id: "y0", label: "Initial Height (y₀ ≥ 0)", min: 0, max: 30, step: 0.5, default: 0, unit: "m", strictMin: 0 },
       { id: "v0", label: "Initial Speed (v₀)", min: 5, max: 45, step: 1, default: 25, unit: "m/s" },
-      { id: "angle", label: "Launch Angle (φ)", min: 10, max: 85, step: 1, default: 45, unit: "°" },
+      {
+        id: "angle",
+        label: "Launch Angle (φ)",
+        min: -180,
+        max: 180,
+        step: 1,
+        default: 45,
+        unit: "°",
+        unitParam: "angleUnit",
+        unitDefault: "deg",
+        enablePiInput: true,
+        formatInputValue(val, p) {
+          const utils = window.LabCore && window.LabCore.utils;
+          return utils && utils.formatAngleInputDisplay
+            ? utils.formatAngleInputDisplay(val, p, "angleUnit")
+            : String(val);
+        },
+        getPresets(p) {
+          const utils = window.LabCore && window.LabCore.utils;
+          return utils && utils.getAnglePresets ? utils.getAnglePresets(p, "angleUnit") : [];
+        },
+        getReadoutRows(p) {
+          const utils = window.LabCore && window.LabCore.utils;
+          return utils && utils.getAngleReadoutRows ? utils.getAngleReadoutRows(p, "angle", "angleUnit") : [];
+        },
+        unitOptions: [
+          { label: "Degrees (°)", shortLabel: "°", value: "deg", min: -180, max: 180, step: 1 },
+          {
+            label: "Radians (rad)",
+            shortLabel: "rad",
+            value: "rad",
+            min: Number((-Math.PI).toFixed(4)),
+            max: Number(Math.PI.toFixed(4)),
+            step: 0.01
+          }
+        ]
+      },
       { id: "g", label: "Gravity (g)", min: 1.6, max: 20, step: 0.1, default: 9.8, unit: "m/s²" }
     ],
     init(p) {
@@ -73,9 +113,16 @@
     },
     onParamChange(p, state) {
       if (p && p.y0 < 0) p.y0 = 0;
+      const utils = window.LabCore && window.LabCore.utils;
+      if (utils && typeof utils.syncAngleUnitForKey === "function") {
+        utils.syncAngleUnitForKey(p, "angle", "angleUnit");
+      }
+      if (p && p._unitSwitchOnly) return;
       const k = computeKinematics(p || {});
-      state.t = 0;
-      state.trail = [{ x: k.x0, y: k.y0 }];
+      if (state) {
+        state.t = 0;
+        state.trail = [{ x: k.x0, y: k.y0 }];
+      }
     },
     getFlightDuration(p) {
       return computeKinematics(p || {}).tFlight;
@@ -273,11 +320,13 @@
         ? window.formatLabCanvasVal(p, key, d === undefined ? 1 : d)
         : fix(fallback, d));
       const k = computeKinematics(p || {});
-      const rad = (k.angle * Math.PI) / 180;
+      const utils = window.LabCore && window.LabCore.utils;
       const x0Tok = cv("x0", 1, k.x0);
       const y0Tok = cv("y0", 1, k.y0);
       const v0Tok = cv("v0", 1, k.v0);
-      const angTok = cv("angle", 0, k.angle);
+      const angleReadout = utils && typeof utils.getAngleBadgeTokens === "function"
+        ? utils.getAngleBadgeTokens(p, "angle", "φ", "angleUnit")
+        : ["φ = ", fix(k.deg, 1), "°"];
       return {
         anchor: { x: k.x0, y: k.y0 },
         controls: [
@@ -289,7 +338,7 @@
             kind: "stretchRay",
             originX: k.x0,
             originY: k.y0,
-            angleRad: rad,
+            angleRad: k.rad,
             distPx: 112,
             readout: ["v₀ = ", v0Tok, " m/s"]
           },
@@ -298,10 +347,10 @@
             kind: "rotate",
             pivotX: k.x0,
             pivotY: k.y0,
-            angleRad: rad,
+            angleRad: k.rad,
             radiusPx: 72,
             showAngleFromZero: true,
-            readout: ["φ = ", angTok, "°"]
+            readout: angleReadout
           }
         ]
       };
@@ -321,8 +370,9 @@
         return { paramsChanged: true };
       }
       if (handleId === "stretchRay") {
-        const startAngle = Number(info.startParams.angle) || 45;
-        const rad = (startAngle * Math.PI) / 180;
+        const unit = (p && p.angleUnit === "rad") || info.startParams.angleUnit === "rad" ? "rad" : "deg";
+        const startAngle = Number(info.startParams.angle);
+        const rad = Number.isFinite(startAngle) ? (unit === "rad" ? startAngle : (startAngle * Math.PI) / 180) : Math.PI / 4;
         const ux = Math.cos(rad);
         const uy = Math.sin(rad);
         const deltaPx = info.dxPx * ux + info.dyPx * uy;
@@ -332,13 +382,16 @@
         return { paramsChanged: true };
       }
       if (handleId === "rotate") {
+        const unit = (p && p.angleUnit === "rad") ? "rad" : "deg";
         const sx0 = Number(info.startParams.x0) || 0;
         const sy0 = Math.max(0, Number(info.startParams.y0) || 0);
-        const dx = info.worldX - sx0;
-        const dy = info.worldY - sy0;
-        if (Math.hypot(dx, dy) < 1e-6) return { paramsChanged: false };
-        const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
-        p.angle = Math.max(10, Math.min(85, Math.round(deg)));
+        const nextRad = Number.isFinite(info.angleRad)
+          ? info.angleRad
+          : Math.atan2(info.worldY - sy0, info.worldX - sx0);
+        p.angle = unit === "rad"
+          ? Number((Math.round(nextRad * 100) / 100).toFixed(2))
+          : Math.round(((nextRad * 180) / Math.PI) * 10) / 10;
+        p._dragDecimalMode = true;
         return { paramsChanged: true };
       }
       return { paramsChanged: false };
@@ -382,21 +435,81 @@
     getFormulaLatex(p) {
       const k = computeKinematics(p || {});
       const lv = (key, fallback) => (window.formatLabLatexVal ? window.formatLabLatexVal(p, key) : String(fallback));
-      const xShift = k.x0 === 0 ? "" : `${lv("x0", k.x0)} + `;
-      const yShift = k.y0 === 0 ? "" : `${lv("y0", k.y0)} + `;
+      const cleanNum = (n) => {
+        const v = Number(Number(n).toPrecision(8));
+        return Math.abs(v) < 1e-9 ? 0 : v;
+      };
       const v0Latex = lv("v0", k.v0);
-      const angLatex = lv("angle", k.angle);
-      const gLatex = lv("g", k.g);
+      const angFrac = window.getLabParamFraction && window.getLabParamFraction(p, "angle");
+      const angCore = k.unit === "rad"
+        ? (angFrac ? angFrac.latex : (window.LabCore && window.LabCore.utils && window.LabCore.utils.getRationalPiDescriptor
+          ? (window.LabCore.utils.getRationalPiDescriptor(k.angle, 5e-5)
+            ? (() => {
+                const d = window.LabCore.utils.getRationalPiDescriptor(k.angle, 5e-5);
+                if (d.isZero) return "0";
+                const numTex = d.num === 1 ? "\\pi" : `${d.num}\\pi`;
+                return `${d.sign}${d.isFraction ? `\\frac{${numTex}}{${d.den}}` : numTex}`;
+              })()
+            : `${cleanNum(k.angle)}`)
+          : `${cleanNum(k.angle)}`))
+        : `${lv("angle", cleanNum(k.angle))}^\\circ`;
+
+      const cosVal = Math.cos(k.rad);
+      const sinVal = Math.sin(k.rad);
+      let vxTerm = "";
+      if (Math.abs(k.vx) >= 1e-6) {
+        if (Math.abs(cosVal - 1) < 1e-6) vxTerm = `${v0Latex}t`;
+        else if (Math.abs(cosVal + 1) < 1e-6) vxTerm = `-${v0Latex}t`;
+        else vxTerm = `${v0Latex}\\cos(${angCore})t`;
+      }
+
+      let xExpr;
+      if (Math.abs(k.x0) < 1e-9) {
+        xExpr = vxTerm || "0";
+      } else if (!vxTerm) {
+        xExpr = lv("x0", k.x0);
+      } else if (vxTerm.startsWith("-")) {
+        xExpr = `${lv("x0", k.x0)} - ${vxTerm.slice(1)}`;
+      } else {
+        xExpr = `${lv("x0", k.x0)} + ${vxTerm}`;
+      }
+
+      let vyTerm = "";
+      if (Math.abs(k.vy) >= 1e-6) {
+        if (Math.abs(sinVal - 1) < 1e-6) vyTerm = `${v0Latex}t`;
+        else if (Math.abs(sinVal + 1) < 1e-6) vyTerm = `-${v0Latex}t`;
+        else vyTerm = `${v0Latex}\\sin(${angCore})t`;
+      }
+
+      const halfG = cleanNum(0.5 * k.g);
+      const gTerm = Math.abs(halfG - 1) < 1e-9 ? "t^2" : `${halfG}t^2`;
+      const parts = [];
+      if (Math.abs(k.y0) >= 1e-9) parts.push(lv("y0", k.y0));
+      if (vyTerm) {
+        if (parts.length === 0) parts.push(vyTerm);
+        else if (vyTerm.startsWith("-")) parts.push(`- ${vyTerm.slice(1)}`);
+        else parts.push(`+ ${vyTerm}`);
+      }
+      if (parts.length === 0) parts.push(`-${gTerm}`);
+      else parts.push(`- ${gTerm}`);
+      const yExpr = parts.join(" ");
+
       return [
-        String.raw`x(t) = ${xShift}${v0Latex}\cos(${angLatex}^\circ)t`,
-        String.raw`y(t) = ${yShift}${v0Latex}\sin(${angLatex}^\circ)t - \frac{1}{2}(${gLatex})t^2`
+        String.raw`x(t) = ${xExpr}`,
+        String.raw`y(t) = ${yExpr}`
       ].join("\n");
     },
-    getLiveValuesHTML(p) {
+    getLiveDetailItems(p) {
       const k = computeKinematics(p || {});
-      return `${window.t("physics.maxHeight", { val: k.maxH.toFixed(2) })}<br>` +
-             `${window.t("physics.totalRange", { val: k.dxTotal.toFixed(2) })}<br>` +
-             `${window.t("physics.flightTime", { val: k.tFlight.toFixed(2) })}`;
+      return [
+        { id: "startPos", plottable: true, defaultVisible: true, html: window.t("physics.startSummary", { x: window.formatLabFixed(k.x0, 1), y: window.formatLabFixed(k.y0, 1) }) },
+        { id: "maxHeight", plottable: true, defaultVisible: true, html: window.t("physics.maxHeight", { val: k.maxH.toFixed(2) }) },
+        { id: "totalRange", plottable: true, defaultVisible: true, html: window.t("physics.totalRange", { val: k.dxTotal.toFixed(2) }) },
+        { id: "flightTime", plottable: true, defaultVisible: true, html: window.t("physics.flightTime", { val: k.tFlight.toFixed(2) }) }
+      ];
+    },
+    getLiveValuesHTML(p) {
+      return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
     },
     step(dt, p, state) {
       const k = computeKinematics(p || {});
@@ -486,48 +599,79 @@
         }
       }
 
+      const isDetailVis = (id, def) => {
+        if (!showMarkers) return false;
+        if (typeof canvasEngine.isDetailVisible === "function") {
+          return canvasEngine.isDetailVisible(id, def);
+        }
+        return def !== false;
+      };
+
       // Key Trajectory Markers on Committed Path (active tab only)
       if (showMarkers) {
-        const x0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "x0", 1) : window.formatLabFixed(k.x0, 1);
-        const y0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "y0", 1) : window.formatLabFixed(k.y0, 1);
-        const startTpl = window.t("physics.startMarker", {
-          x: "__LAB_X__",
-          y: "__LAB_Y__"
-        });
-        canvasEngine.renderKeyMarker(ctx, width, height, {
-          x: k.x0,
-          y: k.y0,
-          color: themeColors.accentPoint,
-          view,
-          label: buildXYMarkerTokens(startTpl, x0Tok, y0Tok),
-          align: "right",
-          valign: "below"
-        });
+        if (isDetailVis("startPos", true)) {
+          const x0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "x0", 1) : window.formatLabFixed(k.x0, 1);
+          const y0Tok = window.formatLabCanvasVal ? window.formatLabCanvasVal(p, "y0", 1) : window.formatLabFixed(k.y0, 1);
+          const startTpl = window.t("physics.startMarker", {
+            x: "__LAB_X__",
+            y: "__LAB_Y__"
+          });
+          canvasEngine.renderKeyMarker(ctx, width, height, {
+            x: k.x0,
+            y: k.y0,
+            color: themeColors.accentPoint,
+            view,
+            label: buildXYMarkerTokens(startTpl, x0Tok, y0Tok),
+            align: "right",
+            valign: "below"
+          });
+        }
 
-        canvasEngine.renderKeyMarker(ctx, width, height, {
-          x: k.xPeak,
-          y: k.maxH,
-          color: themeColors.accentPoint,
-          view,
-          guideTo: { x: k.xPeak, y: 0 },
-          label: window.t("physics.maxHeightMarker", {
-            val: window.formatLabFixed(k.maxH, 2)
-          }),
-          align: "center",
-          valign: "above"
-        });
+        if (isDetailVis("maxHeight", true)) {
+          canvasEngine.renderKeyMarker(ctx, width, height, {
+            x: k.xPeak,
+            y: k.maxH,
+            color: themeColors.accentPoint,
+            view,
+            guideTo: { x: k.xPeak, y: 0 },
+            label: window.t("physics.maxHeightMarker", {
+              val: window.formatLabFixed(k.maxH, 2)
+            }),
+            align: "center",
+            valign: "above"
+          });
+        }
 
-        canvasEngine.renderKeyMarker(ctx, width, height, {
-          x: k.xLand,
-          y: 0,
-          color: themeColors.accentPoint,
-          view,
-          label: k.y0 > 1e-6
-            ? window.t("physics.deltaXMarker", { val: window.formatLabFixed(k.dxTotal, 2) })
-            : window.t("physics.rangeMarker", { val: window.formatLabFixed(k.dxTotal, 2) }),
-          align: "left",
-          valign: "below"
-        });
+        if (isDetailVis("totalRange", true)) {
+          canvasEngine.renderKeyMarker(ctx, width, height, {
+            x: k.xLand,
+            y: 0,
+            color: themeColors.accentPoint,
+            view,
+            guideTo: Math.abs(k.y0) < 1e-6 ? { x: k.x0, y: 0 } : null,
+            label: k.y0 > 1e-6
+              ? window.t("physics.deltaXMarker", { val: window.formatLabFixed(k.dxTotal, 2) })
+              : window.t("physics.rangeMarker", { val: window.formatLabFixed(k.dxTotal, 2) }),
+            align: "left",
+            valign: "below"
+          });
+        }
+
+        if (isDetailVis("flightTime", true) && k.tFlight > 0 && typeof canvasEngine.drawTokenBadge === "function") {
+          const descPt = evalAtTime(k, k.tFlight * 0.78);
+          const dPx = cx + descPt.x * scale;
+          const dPy = cy - descPt.y * scale;
+          canvasEngine.drawTokenBadge(
+            ctx,
+            width,
+            height,
+            dPx,
+            dPy,
+            [window.t("physics.flightTimeMarker", { val: k.tFlight.toFixed(2) })],
+            themeColors.accentPoint,
+            { align: "right", valign: "above", anchorRadius: 6 }
+          );
+        }
       }
 
       // Solid Motion Trail
