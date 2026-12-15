@@ -501,11 +501,12 @@
     },
     getLiveDetailItems(p) {
       const k = computeKinematics(p || {});
+      const fix2 = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
       return [
         { id: "startPos", plottable: true, defaultVisible: true, html: window.t("physics.startSummary", { x: window.formatLabFixed(k.x0, 1), y: window.formatLabFixed(k.y0, 1) }) },
-        { id: "maxHeight", plottable: true, defaultVisible: true, html: window.t("physics.maxHeight", { val: k.maxH.toFixed(2) }) },
-        { id: "totalRange", plottable: true, defaultVisible: true, html: window.t("physics.totalRange", { val: k.dxTotal.toFixed(2) }) },
-        { id: "flightTime", plottable: true, defaultVisible: true, html: window.t("physics.flightTime", { val: k.tFlight.toFixed(2) }) }
+        { id: "maxHeight", plottable: true, defaultVisible: true, html: window.t("physics.maxHeight", { val: fix2(k.maxH) }) },
+        { id: "totalRange", plottable: true, defaultVisible: true, html: window.t("physics.totalRange", { val: fix2(k.dxTotal) }) },
+        { id: "flightTime", plottable: true, defaultVisible: true, html: window.t("physics.flightTime", { val: fix2(k.tFlight) }) }
       ];
     },
     getLiveValuesHTML(p) {
@@ -526,7 +527,16 @@
       }
 
       const pt = evalAtTime(k, state.t);
-      state.trail.push({ x: pt.x, y: pt.y });
+      const last = state.trail[state.trail.length - 1];
+      if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) > 1e-4) {
+        state.trail.push({ x: pt.x, y: pt.y });
+        if (state.trail.length > 900) {
+          const thinned = state.trail.filter((_, idx) => idx % 2 === 0);
+          const tail = state.trail[state.trail.length - 1];
+          if (thinned[thinned.length - 1] !== tail) thinned.push(tail);
+          state.trail = thinned;
+        }
+      }
     },
     renderBackground(ctx, width, height, view) {
       window.renderCoordinateGrid(ctx, width, height, view);
@@ -667,7 +677,7 @@
             height,
             dPx,
             dPy,
-            [window.t("physics.flightTimeMarker", { val: k.tFlight.toFixed(2) })],
+            [window.t("physics.flightTimeMarker", { val: window.formatLabFixed ? window.formatLabFixed(k.tFlight, 2) : k.tFlight.toFixed(2) })],
             themeColors.accentPoint,
             { align: "right", valign: "above", anchorRadius: 6 }
           );
@@ -771,7 +781,7 @@
       }
 
       return window.t("physics.projectileOverlay", {
-        t: ptNow.t.toFixed(2),
+        t: window.formatLabFixed ? window.formatLabFixed(ptNow.t, 2) : ptNow.t.toFixed(2),
         x: window.formatLabFixed(ptNow.x, 1),
         y: window.formatLabFixed(ptNow.y, 1)
       });

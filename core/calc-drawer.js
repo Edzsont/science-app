@@ -120,11 +120,32 @@
       const expr = calcInput.value.trim();
       if (!expr) return;
       try {
-        const res = window.math.evaluate(expr);
-        const formatted =
-          typeof res === "number"
-            ? Number(res.toPrecision(10)).toString()
-            : res.toString();
+        if (!window.math || typeof window.math.evaluate !== "function") {
+          throw new Error("mathjs unavailable");
+        }
+        let res = window.math.evaluate(expr);
+        if (res && typeof res === "object" && Array.isArray(res.entries)) {
+          if (res.entries.length === 0) {
+            throw new Error("Empty result");
+          }
+          res = res.entries[res.entries.length - 1];
+        }
+        if (res === undefined || res === null) {
+          throw new Error("Empty result");
+        }
+        let formatted;
+        if (typeof res === "number") {
+          if (!Number.isFinite(res)) {
+            throw new Error("Non-finite result");
+          }
+          const clean = Number(res.toPrecision(10));
+          formatted = (Object.is(clean, -0) ? 0 : clean).toString();
+        } else {
+          formatted = String(res).trim();
+          if (!formatted || formatted === "NaN" || formatted === "Infinity" || formatted === "-Infinity") {
+            throw new Error("Non-finite result");
+          }
+        }
         lastFormattedResult = formatted;
         if (copyTimerId) {
           clearTimeout(copyTimerId);

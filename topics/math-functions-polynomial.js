@@ -129,7 +129,11 @@ window.registerTopic({
     const rhs = (y - p.c) / p.a;
     if (n % 2 === 0) {
       if (rhs < -1e-9) return { valid: false };
-      return { valid: true, x: -p.b + Math.pow(Math.max(0, rhs), 1 / n) };
+      const delta = Math.pow(Math.max(0, rhs), 1 / n);
+      const c1 = -p.b - delta;
+      const c2 = -p.b + delta;
+      const bestX = Number.isFinite(currentX) && Math.abs(c1 - currentX) < Math.abs(c2 - currentX) ? c1 : c2;
+      return { valid: true, x: bestX };
     }
     const sign = rhs < 0 ? -1 : 1;
     return { valid: true, x: -p.b + sign * Math.pow(Math.abs(rhs), 1 / n) };
@@ -139,6 +143,7 @@ window.registerTopic({
     return prevX + prevP.b - nextP.b;
   },
   evaluateAtX(x, p) {
+    if (p.a === 0) return p.c;
     const n = Math.max(1, Math.round(p.n));
     return p.a * Math.pow(x + p.b, n) + p.c;
   },
@@ -210,7 +215,8 @@ window.registerTopic({
     for (let px = 0; px <= width; px += 1.5) {
       const x = (px - cx) / scale;
       const y = this.evaluateAtX(x, p);
-      const py = Math.max(-10000, Math.min(height + 10000, cy - y * scale));
+      const clampedY = Number.isFinite(y) ? y : (y > 0 ? 1e6 : -1e6);
+      const py = Math.max(-10000, Math.min(height + 10000, cy - clampedY * scale));
       if (px === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }

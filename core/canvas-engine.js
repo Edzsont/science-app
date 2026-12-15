@@ -145,24 +145,22 @@
     // Grid lines using integer index stepping to prevent float-precision infinite loops
     ctx.strokeStyle = themeColors.grid;
     ctx.lineWidth = 1;
+    ctx.beginPath();
     for (let k = kXStart; k <= kXEnd; k++) {
       const ux = k * stepX;
       const px = cx + ux * scale;
       if (px < -1 || px > width + 1) continue;
-      ctx.beginPath();
       ctx.moveTo(px, 0);
       ctx.lineTo(px, height);
-      ctx.stroke();
     }
     for (let k = kYStart; k <= kYEnd; k++) {
       const uy = k * stepY;
       const py = cy - uy * scale;
       if (py < -1 || py > height + 1) continue;
-      ctx.beginPath();
       ctx.moveTo(0, py);
       ctx.lineTo(width, py);
-      ctx.stroke();
     }
+    ctx.stroke();
 
     // Axes
     ctx.strokeStyle = themeColors.axes;

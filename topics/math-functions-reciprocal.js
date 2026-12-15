@@ -99,6 +99,7 @@ window.registerTopic({
     return this.clampTrackerX(prevX + prevP.b - nextP.b, nextP);
   },
   evaluateAtX(x, p) {
+    if (p.a === 0) return p.c;
     const dx = x + p.b;
     if (Math.abs(dx) < 1e-6) return p.c;
     return p.a / dx + p.c;
@@ -207,8 +208,9 @@ window.registerTopic({
         prevPy = null;
         continue;
       }
-      const y = p.a / dx + p.c;
-      const py = Math.max(-10000, Math.min(height + 10000, cy - y * scale));
+      const y = p.a === 0 ? p.c : p.a / dx + p.c;
+      const clampedY = Number.isFinite(y) ? y : (y > 0 ? 1e6 : -1e6);
+      const py = Math.max(-10000, Math.min(height + 10000, cy - clampedY * scale));
       if (!started || (prevSign !== 0 && sign !== prevSign) || (prevPy !== null && Math.abs(py - prevPy) > height * 1.25)) {
         ctx.moveTo(px, py);
         started = true;

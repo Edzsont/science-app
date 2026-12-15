@@ -103,13 +103,17 @@ window.registerTopic({
     const rhs = (y - p.c) / p.a;
     if (rhs < -1e-9) return { valid: false };
     const delta = Math.sqrt(Math.max(0, rhs));
-    return { valid: true, x: -p.b + delta };
+    const c1 = -p.b - delta;
+    const c2 = -p.b + delta;
+    const bestX = Number.isFinite(currentX) && Math.abs(c1 - currentX) < Math.abs(c2 - currentX) ? c1 : c2;
+    return { valid: true, x: bestX };
   },
   transformTrackerX(x, prevP, nextP) {
     const prevX = Number.isFinite(x) ? x : -prevP.b;
     return prevX + prevP.b - nextP.b;
   },
   evaluateAtX(x, p) {
+    if (p.a === 0) return p.c;
     const dx = x + p.b;
     return p.a * dx * dx + p.c;
   },
@@ -202,7 +206,7 @@ window.registerTopic({
     for (let px = 0; px <= width; px += 2) {
       const x = (px - cx) / scale;
       const dx = x + p.b;
-      const y = p.a * dx * dx + p.c;
+      const y = p.a === 0 ? p.c : p.a * dx * dx + p.c;
       const py = Math.max(-10000, Math.min(height + 10000, cy - y * scale));
       if (px === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);

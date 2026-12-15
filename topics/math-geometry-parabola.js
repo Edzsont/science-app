@@ -1130,8 +1130,8 @@
             text: options.graphName.canvasText,
             color: plotColor,
             isActive,
-            align: bestSign.t < 0 ? "left" : "right",
-            valign: par.p >= 0 ? "above" : "below",
+            align: par.orientation === 1 ? (bestSign.t < 0 ? "left" : "right") : (par.p >= 0 ? "right" : "left"),
+            valign: par.orientation === 1 ? (par.p >= 0 ? "above" : "below") : (bestSign.t < 0 ? "below" : "above"),
             anchorRadius: 6,
             drawLeader: true
           });

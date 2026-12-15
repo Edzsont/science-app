@@ -109,6 +109,7 @@ window.registerTopic({
     return this.clampTrackerX(prevX + prevP.b - nextP.b, nextP);
   },
   evaluateAtX(x, p) {
+    if (p.a === 0) return p.c;
     const d = Math.max(1e-4, p.d);
     if (Math.abs(d - 1) < 1e-6) return p.c;
     const arg = x + p.b;

@@ -312,8 +312,13 @@
       }
 
       stepDynamics(state, sp, dt);
-      state.trail.push({ x: state.x, y: state.y });
-      if (state.trail.length > 600) state.trail.shift();
+      const last = state.trail[state.trail.length - 1];
+      if (!last || Math.hypot(state.x - last.x, state.y - last.y) > 1e-3) {
+        state.trail.push({ x: state.x, y: state.y });
+        if (state.trail.length > 900) {
+          state.trail = state.trail.slice(-600);
+        }
+      }
     },
     renderBackground(ctx, width, height, view) {
       window.renderCoordinateGrid(ctx, width, height, view);
@@ -497,8 +502,8 @@
       return window.t("physics.lorentzOverlay", {
         x: window.formatLabFixed(curX, 1),
         y: window.formatLabFixed(curY, 1),
-        B: previewParams.B,
-        E: previewParams.E
+        B: window.formatLabNum ? window.formatLabNum(previewParams.B) : previewParams.B,
+        E: window.formatLabNum ? window.formatLabNum(previewParams.E) : previewParams.E
       });
     }
   });

@@ -140,15 +140,21 @@
         ctx.beginPath();
 
         if (dom.bounded) {
-          const steps = 180;
-          for (let i = 0; i <= steps; i++) {
-            const frac = 0.5 * (1 - Math.cos((Math.PI * i) / steps));
-            const x = dom.min + (dom.max - dom.min) * frac;
-            const y = this.evaluateAtX(x, p);
-            const px = cx + x * scale;
-            const py = cy - y * scale;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
+          const viewMinX = (0 - cx) / scale;
+          const viewMaxX = (width - cx) / scale;
+          const sMin = Math.max(dom.min, viewMinX);
+          const sMax = Math.min(dom.max, viewMaxX);
+          if (sMax >= sMin) {
+            const steps = 180;
+            for (let i = 0; i <= steps; i++) {
+              const frac = 0.5 * (1 - Math.cos((Math.PI * i) / steps));
+              const x = sMin + (sMax - sMin) * frac;
+              const y = this.evaluateAtX(x, p);
+              const px = cx + x * scale;
+              const py = cy - y * scale;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
           }
         } else {
           const yVal = this.evaluateAtX(0, p);

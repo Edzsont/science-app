@@ -104,11 +104,14 @@
   let pointHitTargets = {};
   let lastCanvasFormulaKey = "";
   let lastLiveValuesHTML = "";
+  let lastLiveValuesLayoutKey = "";
   let detailVisibilityCache = {};
   let detailDefaultsCache = {};
   let canvasLogicalWidth = 800;
   let canvasLogicalHeight = 500;
+  let lastCanvasDpr = 1;
   let isDraggingRangeSlider = false;
+  let activeDraggingRangeEl = null;
   let hasPendingLiveDetailsUpdate = false;
 
   // Pointer & touch gesture state (RMB/MMB desktop pan, 2-finger touch pan, LMB point edit / scrub)
@@ -441,6 +444,13 @@
     canvasEngine.setHudAvoidRects(rects);
   }
 
+  function getCanvasLogicalSize() {
+    return {
+      width: canvasLogicalWidth || (canvas && canvas.parentElement && canvas.parentElement.clientWidth) || 800,
+      height: canvasLogicalHeight || (canvas && canvas.parentElement && canvas.parentElement.clientHeight) || 500
+    };
+  }
+
   function resizeCanvas() {
     if (!canvas || !canvas.parentElement) return;
     const rect = canvas.parentElement.getBoundingClientRect();
@@ -457,12 +467,13 @@
       viewState = activeTopic.getDefaultView(canvasLogicalWidth, canvasLogicalHeight, params);
       updateZoomUI();
     }
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const targetW = Math.max(1, Math.round(rect.width * dpr));
     const targetH = Math.max(1, Math.round(rect.height * dpr));
-    if (canvas.width !== targetW || canvas.height !== targetH) {
+    if (canvas.width !== targetW || canvas.height !== targetH || lastCanvasDpr !== dpr) {
       canvas.width = targetW;
       canvas.height = targetH;
+      lastCanvasDpr = dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       requestRender();
     }
@@ -526,6 +537,12 @@
           if (totalSlack > 0) {
             sb = Math.round(sb - overflow * (sbSlack / totalSlack));
             insp = Math.round(insp - overflow * (inspSlack / totalSlack));
+          }
+          if (sb + insp > maxPair) {
+            const excess = sb + insp - maxPair;
+            const trimInsp = Math.min(excess, Math.max(0, insp - INSPECTOR_MIN_WIDTH));
+            insp -= trimInsp;
+            sb = Math.max(SIDEBAR_MIN_WIDTH, sb - (excess - trimInsp));
           }
         }
       }
@@ -1394,8 +1411,7 @@
   function resetView() {
     hoverCurvePoint = null;
     if (activeTopic && typeof activeTopic.getDefaultView === "function") {
-      const width = (canvas.parentElement && canvas.parentElement.clientWidth) || 800;
-      const height = (canvas.parentElement && canvas.parentElement.clientHeight) || 500;
+      const { width, height } = getCanvasLogicalSize();
       const viewParams = (isMultiTabSim(activeTopic) || supportsInteractiveHandles(activeTopic))
         ? paramTabs.map(tab => (activeTopic.animated ? (tab.committedParams || tab.params) : tab.params))
         : (activeTopic.animated ? committedSimParams : params);
@@ -1409,8 +1425,7 @@
 
   function zoomAt(factor, anchorX, anchorY) {
     if (!canPanAndZoom(activeTopic)) return;
-    const width = canvas.parentElement.clientWidth;
-    const height = canvas.parentElement.clientHeight;
+    const { width, height } = getCanvasLogicalSize();
     const ax = anchorX !== undefined ? anchorX : width / 2;
     const ay = anchorY !== undefined ? anchorY : height / 2;
     const oldZoom = viewState.zoom;
@@ -2296,6 +2311,9 @@
             btn.classList.toggle("active", isAct);
             btn.setAttribute("aria-pressed", String(isAct));
           });
+        } else if (activeDraggingRangeEl !== rangeInput) {
+          rangeInput.min = Math.min(s.min, val);
+          rangeInput.max = Math.max(s.max, val);
         } else {
           if (val < parseFloat(rangeInput.min)) rangeInput.min = val;
           if (val > parseFloat(rangeInput.max)) rangeInput.max = val;
@@ -2417,6 +2435,7 @@
       }
 
       rangeInput.addEventListener("pointerdown", () => {
+        activeDraggingRangeEl = rangeInput;
         isDraggingRangeSlider = Boolean(activeTopic && activeTopic.animated);
       });
 
@@ -2425,6 +2444,9 @@
       });
 
       rangeInput.addEventListener("change", () => {
+        if (activeDraggingRangeEl === rangeInput) {
+          activeDraggingRangeEl = null;
+        }
         isDraggingRangeSlider = false;
         const hadPending = hasPendingLiveDetailsUpdate;
         hasPendingLiveDetailsUpdate = false;
@@ -2434,6 +2456,9 @@
           }
         } else if (hadPending) {
           updateFormulaAndReadout();
+        }
+        if (typeof syncParamUI[s.id] === "function") {
+          syncParamUI[s.id]();
         }
       });
 
@@ -2647,7 +2672,7 @@
   }
 
   function updateLiveValuesOnly() {
-    if (!activeTopic || (activeTopic.animated && isDraggingRangeSlider)) return;
+    if (!activeTopic || (activeTopic.animated && isDraggingRangeSlider)) return false;
     const activeTab = paramTabs[activeTabIndex];
     const liveParams = activeTopic.animated
       ? ((activeTab && activeTab.committedParams) || committedSimParams)
@@ -2664,12 +2689,13 @@
     if (typeof activeTopic.getLiveDetailItems === "function") {
       const items = activeTopic.getLiveDetailItems(liveParams, liveState, liveCtx) || [];
       syncDetailDefaultsFromItems(items);
-      const structureKey = "items|" + items.map(it => (
-        `${it && it.id ? it.id : ""}:${it && it.plottable ? "1" : "0"}:${it && it.html ? it.html : ""}`
+      const layoutKey = "items|" + items.map(it => (
+        `${it && it.id ? it.id : ""}:${it && it.plottable ? "1" : "0"}:${it && it.html ? "1" : "0"}`
       )).join("||");
 
-      if (structureKey !== lastLiveValuesHTML) {
-        lastLiveValuesHTML = structureKey;
+      if (layoutKey !== lastLiveValuesLayoutKey) {
+        lastLiveValuesLayoutKey = layoutKey;
+        lastLiveValuesHTML = "";
         liveValuesDisplay.textContent = "";
         items.forEach(item => {
           if (!item || !item.html) return;
@@ -2698,6 +2724,7 @@
             const textSpan = document.createElement("span");
             textSpan.className = "live-detail-text";
             textSpan.innerHTML = item.html;
+            textSpan._lastRawHtml = item.html;
             upgradePhiTextNodes(textSpan);
 
             labelEl.appendChild(cb);
@@ -2707,6 +2734,7 @@
             const textSpan = document.createElement("span");
             textSpan.className = "live-detail-text";
             textSpan.innerHTML = item.html;
+            textSpan._lastRawHtml = item.html;
             upgradePhiTextNodes(textSpan);
             row.appendChild(textSpan);
           }
@@ -2714,20 +2742,31 @@
           liveValuesDisplay.appendChild(row);
         });
       } else {
+        const rows = liveValuesDisplay.children;
+        let rowIdx = 0;
         items.forEach(item => {
-          if (!item || !item.plottable || !item.id) return;
-          const checked = isDetailItemChecked(item);
-          const row = liveValuesDisplay.querySelector(`.live-detail-row[data-detail-id="${item.id}"]`);
-          if (row) {
+          if (!item || !item.html) return;
+          const row = rows[rowIdx++];
+          if (!row) return;
+          const isPlottable = Boolean(item.plottable && item.id);
+          if (isPlottable) {
+            const checked = isDetailItemChecked(item);
             row.classList.toggle("is-unchecked", !checked);
             const cb = row.querySelector(".live-detail-checkbox");
             if (cb && cb.checked !== checked) cb.checked = checked;
           }
+          const textSpan = row.querySelector(".live-detail-text");
+          if (textSpan && textSpan._lastRawHtml !== item.html) {
+            textSpan.innerHTML = item.html;
+            textSpan._lastRawHtml = item.html;
+            upgradePhiTextNodes(textSpan);
+          }
         });
       }
-      return;
+      return true;
     }
 
+    lastLiveValuesLayoutKey = "";
     const nextLiveHTML = activeTopic.getLiveValuesHTML
       ? activeTopic.getLiveValuesHTML(liveParams, liveState, liveCtx)
       : "";
@@ -2736,6 +2775,7 @@
       liveValuesDisplay.innerHTML = nextLiveHTML;
       upgradePhiTextNodes(liveValuesDisplay);
     }
+    return true;
   }
 
   function updateFormulaAndReadout() {
@@ -2747,7 +2787,12 @@
   }
 
   function endRangeSliderDrag() {
-    if (!isDraggingRangeSlider) return;
+    const hadActiveSlider = Boolean(activeDraggingRangeEl);
+    activeDraggingRangeEl = null;
+    if (!isDraggingRangeSlider) {
+      if (hadActiveSlider) refreshAllParamUI();
+      return;
+    }
     isDraggingRangeSlider = false;
     const hadPending = hasPendingLiveDetailsUpdate;
     hasPendingLiveDetailsUpdate = false;
@@ -2757,6 +2802,9 @@
       }
     } else if (hadPending) {
       updateFormulaAndReadout();
+    }
+    if (hadActiveSlider) {
+      refreshAllParamUI();
     }
   }
 
@@ -2875,6 +2923,7 @@
     updateTransportUI();
 
     lastLiveValuesHTML = "";
+    lastLiveValuesLayoutKey = "";
     updateFormulaAndReadout();
     resizeCanvas();
     requestRender();
@@ -3210,8 +3259,7 @@
     ) {
       return -1;
     }
-    const width = canvas.parentElement.clientWidth;
-    const height = canvas.parentElement.clientHeight;
+    const { width, height } = getCanvasLogicalSize();
     const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, viewState);
 
     for (const idx of getTabCheckOrder()) {
@@ -3240,8 +3288,7 @@
     if (!supportsCoordinateZoom(activeTopic) || !supportsInteractiveHandles(activeTopic)) {
       return null;
     }
-    const width = canvas.parentElement.clientWidth;
-    const height = canvas.parentElement.clientHeight;
+    const { width, height } = getCanvasLogicalSize();
     const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, viewState);
 
     for (const idx of getTabCheckOrder()) {
@@ -3289,8 +3336,7 @@
     }
     const activeTab = paramTabs[activeTabIndex];
     if (!activeTab) return -1;
-    const width = canvas.parentElement.clientWidth;
-    const height = canvas.parentElement.clientHeight;
+    const { width, height } = getCanvasLogicalSize();
     const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, viewState);
     const simP = activeTab.committedParams || activeTab.params;
     const pt = activeTopic.getPositionAtTime(simP, activeTab.simState);
@@ -3326,8 +3372,7 @@
     if (!showTransformGizmo || !supportsCoordinateZoom(activeTopic) || !supportsTransformGizmo(activeTopic)) {
       return null;
     }
-    const width = canvas.parentElement.clientWidth;
-    const height = canvas.parentElement.clientHeight;
+    const { width, height } = getCanvasLogicalSize();
     return gizmoModule.findHit(activeTopic, getGizmoTargetParams(), width, height, viewState, mx, my, {
       isTouch: Boolean(isTouch)
     });
@@ -3335,8 +3380,7 @@
 
   function beginGizmoPointerDrag(hit, mx, my, pointerId, isTouch) {
     if (!hit) return;
-    const width = canvas.parentElement.clientWidth;
-    const height = canvas.parentElement.clientHeight;
+    const { width, height } = getCanvasLogicalSize();
     const targetParams = getGizmoTargetParams();
     pointEditorCtrl.close();
     draggingTabIndex = activeTabIndex;
@@ -3468,8 +3512,7 @@
 
         const activeTab = paramTabs[activeTabIndex];
         if (activeTab) {
-          const width = canvas.parentElement.clientWidth;
-          const height = canvas.parentElement.clientHeight;
+          const { width, height } = getCanvasLogicalSize();
           const snap = activeTopic.findClosestTimeAtScreenPos(
             activeTab.committedParams || activeTab.params,
             width,
@@ -3536,8 +3579,7 @@
           activeTab &&
           typeof activeTopic.snapToInteractiveCurve === "function"
         ) {
-          const width = canvas.parentElement.clientWidth;
-          const height = canvas.parentElement.clientHeight;
+          const { width, height } = getCanvasLogicalSize();
           const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, viewState);
           const worldX = (mx - cx) / scale;
           const worldY = (cy - my) / scale;
@@ -3615,8 +3657,7 @@
 
       const activeTab = paramTabs[activeTabIndex];
       if (activeTab && showLabelsAndPoint) {
-        const width = canvas.parentElement.clientWidth;
-        const height = canvas.parentElement.clientHeight;
+        const { width, height } = getCanvasLogicalSize();
         const snap = canvasEngine.findClosestCurvePoint(
           activeTopic,
           activeTab.params,
@@ -3731,8 +3772,7 @@
 
       const activeTab = paramTabs[activeTabIndex];
       if (activeTab) {
-        const width = canvas.parentElement.clientWidth;
-        const height = canvas.parentElement.clientHeight;
+        const { width, height } = getCanvasLogicalSize();
         const snap = activeTopic.findClosestTimeAtScreenPos(
           activeTab.committedParams || activeTab.params,
           width,
@@ -3802,8 +3842,7 @@
         activeTab &&
         typeof activeTopic.snapToInteractiveCurve === "function"
       ) {
-        const width = canvas.parentElement.clientWidth;
-        const height = canvas.parentElement.clientHeight;
+        const { width, height } = getCanvasLogicalSize();
         const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, viewState);
         const worldX = (mx - cx) / scale;
         const worldY = (cy - my) / scale;
@@ -3884,8 +3923,7 @@
 
     const activeTab = paramTabs[activeTabIndex];
     if (activeTab && showLabelsAndPoint) {
-      const width = canvas.parentElement.clientWidth;
-      const height = canvas.parentElement.clientHeight;
+      const { width, height } = getCanvasLogicalSize();
       const snap = canvasEngine.findClosestCurvePoint(
         activeTopic,
         activeTab.params,
@@ -3989,8 +4027,7 @@
       }
       const targetParams = getGizmoTargetParams();
       const prevParams = { ...targetParams };
-      const width = canvas.parentElement.clientWidth;
-      const height = canvas.parentElement.clientHeight;
+      const { width, height } = getCanvasLogicalSize();
       const res = gizmoModule.applyDrag(
         activeTopic,
         targetParams,
@@ -4036,8 +4073,7 @@
     if (draggingSimTime && draggingTabIndex !== -1) {
       const tab = paramTabs[draggingTabIndex];
       if (!tab || !supportsSimScrubbing(activeTopic)) return;
-      const width = canvas.parentElement.clientWidth;
-      const height = canvas.parentElement.clientHeight;
+      const { width, height } = getCanvasLogicalSize();
       const snap = activeTopic.findClosestTimeAtScreenPos(
         tab.committedParams || tab.params,
         width,
@@ -4058,8 +4094,7 @@
     if (draggingTabIndex !== -1) {
       const tab = paramTabs[draggingTabIndex];
       if (!tab) return;
-      const width = canvas.parentElement.clientWidth;
-      const height = canvas.parentElement.clientHeight;
+      const { width, height } = getCanvasLogicalSize();
       if (draggingHandleId && supportsInteractiveHandles(activeTopic)) {
         const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, viewState);
         const worldX = (mx - cx) / scale;
@@ -4185,8 +4220,7 @@
       ) {
         const activeTab = paramTabs[activeTabIndex];
         if (activeTab) {
-          const width = canvas.parentElement.clientWidth;
-          const height = canvas.parentElement.clientHeight;
+          const { width, height } = getCanvasLogicalSize();
           const hit = activeTopic.findClosestTimeAtScreenPos(
             activeTab.committedParams || activeTab.params,
             width,
@@ -4243,8 +4277,7 @@
       ) {
         const activeTab = paramTabs[activeTabIndex];
         if (activeTab) {
-          const width = canvas.parentElement.clientWidth;
-          const height = canvas.parentElement.clientHeight;
+          const { width, height } = getCanvasLogicalSize();
           const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, viewState);
           const worldX = (mx - cx) / scale;
           const worldY = (cy - my) / scale;
@@ -4312,8 +4345,7 @@
     ) {
       const activeTab = paramTabs[activeTabIndex];
       if (activeTab) {
-        const width = canvas.parentElement.clientWidth;
-        const height = canvas.parentElement.clientHeight;
+        const { width, height } = getCanvasLogicalSize();
         const hit = canvasEngine.findClosestCurvePoint(
           activeTopic,
           activeTab.params,
@@ -4482,6 +4514,7 @@
 
     const multiSim = isMultiTabSim(activeTopic);
 
+    let syncedLiveDetails = false;
     if (multiSim) {
       if (continuous) {
         const maxDuration = getMultiSimMaxDuration();
@@ -4506,11 +4539,11 @@
           });
         }
         syncActiveTabAliases();
-        updateLiveValuesOnly();
+        syncedLiveDetails = updateLiveValuesOnly();
       }
     } else if (continuous && activeTopic.step) {
       activeTopic.step(dt * simPlaybackSpeed, committedSimParams, simState, width, height);
-      updateLiveValuesOnly();
+      syncedLiveDetails = updateLiveValuesOnly();
     }
 
     ctx.clearRect(0, 0, width, height);
@@ -4528,20 +4561,22 @@
     }
     if (typeof canvasEngine.setDetailVisibility === "function") {
       if (activeTopic && typeof activeTopic.getLiveDetailItems === "function") {
-        const activeTab = paramTabs[activeTabIndex];
-        const liveParams = activeTopic.animated
-          ? ((activeTab && activeTab.committedParams) || committedSimParams)
-          : params;
-        const liveState = activeTopic.animated
-          ? ((activeTab && activeTab.simState) || simState)
-          : simState;
-        const liveCtx = {
-          ...getContextWithTab(activeTab),
-          allTabParams: paramTabs.map(t => t.params),
-          activeTabIndex
-        };
-        const items = activeTopic.getLiveDetailItems(liveParams, liveState, liveCtx) || [];
-        syncDetailDefaultsFromItems(items);
+        if (!syncedLiveDetails) {
+          const activeTab = paramTabs[activeTabIndex];
+          const liveParams = activeTopic.animated
+            ? ((activeTab && activeTab.committedParams) || committedSimParams)
+            : params;
+          const liveState = activeTopic.animated
+            ? ((activeTab && activeTab.simState) || simState)
+            : simState;
+          const liveCtx = {
+            ...getContextWithTab(activeTab),
+            allTabParams: paramTabs.map(t => t.params),
+            activeTabIndex
+          };
+          const items = activeTopic.getLiveDetailItems(liveParams, liveState, liveCtx) || [];
+          syncDetailDefaultsFromItems(items);
+        }
       } else {
         detailDefaultsCache = {};
       }
@@ -4834,6 +4869,7 @@
       renderParamTabs();
       renderCanvasFormulas();
       lastLiveValuesHTML = "";
+      lastLiveValuesLayoutKey = "";
       updateLiveValuesOnly();
       pointEditorCtrl.position();
     }
@@ -5042,6 +5078,7 @@
       renderParamControls();
       lastCanvasFormulaKey = "";
       lastLiveValuesHTML = "";
+      lastLiveValuesLayoutKey = "";
       updateFormulaAndReadout();
     }
 

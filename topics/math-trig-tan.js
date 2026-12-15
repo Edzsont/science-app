@@ -97,7 +97,12 @@
           : { valid: false };
       }
       const arg = Math.atan((y - p.c) / p.A);
-      return { valid: true, x: (arg - p.phi) / omega };
+      if (!Number.isFinite(currentX)) {
+        return { valid: true, x: (arg - p.phi) / omega };
+      }
+      const uCur = omega * currentX + p.phi;
+      const bestU = arg + Math.round((uCur - arg) / Math.PI) * Math.PI;
+      return { valid: true, x: (bestU - p.phi) / omega };
     },
     transformTrackerX(x, prevP, nextP) {
       return this.clampTrackerX(T.transformWaveTrackerX(x, prevP, nextP), nextP);

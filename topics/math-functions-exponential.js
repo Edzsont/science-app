@@ -122,6 +122,7 @@ window.registerTopic({
     return prevX + prevP.b - nextP.b;
   },
   evaluateAtX(x, p) {
+    if (p.a === 0) return p.c;
     const d = Math.max(1e-4, p.d);
     return p.a * Math.pow(d, x + p.b) + p.c;
   },

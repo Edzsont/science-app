@@ -69,7 +69,15 @@
           : { valid: false };
       }
       const arg = Math.asin(clamped);
-      return { valid: true, x: (arg - p.phi) / omega };
+      if (!Number.isFinite(currentX)) {
+        return { valid: true, x: (arg - p.phi) / omega };
+      }
+      const uCur = omega * currentX + p.phi;
+      const twoPi = 2 * Math.PI;
+      const cand1 = arg + Math.round((uCur - arg) / twoPi) * twoPi;
+      const cand2 = (Math.PI - arg) + Math.round((uCur - (Math.PI - arg)) / twoPi) * twoPi;
+      const bestU = Math.abs(cand1 - uCur) <= Math.abs(cand2 - uCur) ? cand1 : cand2;
+      return { valid: true, x: (bestU - p.phi) / omega };
     },
     transformTrackerX(x, prevP, nextP) {
       return T.transformWaveTrackerX(x, prevP, nextP);

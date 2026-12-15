@@ -295,11 +295,10 @@
     };
   }
 
-  function parseNumericInput(raw) {
-    const normalized = normalizeMathExpression(raw);
+  function parseNormalizedNumeric(normalized, skipSymbolicAst) {
     if (!normalized) return NaN;
     let parsed = Number(normalized);
-    if (Number.isNaN(parsed)) {
+    if (Number.isNaN(parsed) && !skipSymbolicAst) {
       const sym = evaluateSymbolicAST(normalized);
       if (sym) {
         parsed = sym.piPow === 1
@@ -316,6 +315,10 @@
       } catch (_) {}
     }
     return Number.isFinite(parsed) ? parsed : NaN;
+  }
+
+  function parseNumericInput(raw) {
+    return parseNormalizedNumeric(normalizeMathExpression(raw), false);
   }
   
   const themeColorCache = {};
@@ -348,7 +351,7 @@
       };
     }
 
-    const numericVal = parseNumericInput(normalized);
+    const numericVal = parseNormalizedNumeric(normalized, hasDivisionOrPi);
     return {
       value: numericVal,
       descriptor: null,
