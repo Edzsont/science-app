@@ -19,6 +19,8 @@
 
   const canvas = document.getElementById("labCanvas");
   const ctx = canvas.getContext("2d");
+  const canvasWrapperEl = canvas ? canvas.parentElement : null;
+  const multiCanvasGrid = document.getElementById("multiCanvasGrid");
   const topicNav = document.getElementById("topicNav");
   const topicTitle = document.getElementById("topicTitle");
   const topicCategoryBadge = document.getElementById("topicCategoryBadge");
@@ -35,6 +37,7 @@
   const canvasHudTopEl = document.querySelector(".canvas-hud-top");
   const overlayReadout = document.getElementById("canvasOverlayReadout");
   const canvasFormulaOverlay = document.getElementById("canvasFormulaOverlay");
+  const canvasLiveCoordsOverlay = document.getElementById("canvasLiveCoordsOverlay");
   const canvasGizmoControls = document.getElementById("canvasGizmoControls");
   const gizmoToggleBtn = document.getElementById("gizmoToggleBtn");
   const gizmoToggleText = document.getElementById("gizmoToggleText");
@@ -74,7 +77,7 @@
   const GIZMO_STORAGE_KEY = "mathPhysicsLab.showGizmo";
   const LABELS_POINT_STORAGE_KEY = "mathPhysicsLab.showLabelsAndPoint";
   const GRID_SNAP_STORAGE_KEY = "mathPhysicsLab.snapPointToGrid";
-  const COLOR_STORAGE_PREFIX = "mathPhysicsLab.plotColor.";
+  const COLOR_STORAGE_PREFIX = "mathPhysicsLab.plotColor.v2.";
   const DETAIL_VIS_STORAGE_PREFIX = "mathPhysicsLab.detailVis.";
   function getPresetColors() {
     return typeof utils.getPresetColors === "function" ? utils.getPresetColors() : [];
@@ -103,6 +106,7 @@
   let viewState = { zoom: 1, offsetX: 0, offsetY: 0 };
   let pointHitTargets = {};
   let lastCanvasFormulaKey = "";
+  let lastCanvasLiveCoordsKey = "";
   let lastLiveValuesHTML = "";
   let lastLiveValuesLayoutKey = "";
   let detailVisibilityCache = {};
@@ -119,6 +123,9 @@
   let draggingTabIndex = -1;
   let draggingHandleId = null;
   let draggingSimTime = false;
+  let multiCanvasPanels = [];
+  let hoverMultiCanvasTime = null;
+  let draggingMultiCanvasTime = false;
   let hoveredTabIndex = -1;
   let hoveredHandleId = null;
   let hoveredLabelTabIndex = -1;
@@ -165,6 +172,16 @@
   // On-demand render scheduler: continuous RAF runs only for active animated simulations
   let rafId = null;
   let needsRender = true;
+  let hoverSampleRafId = null;
+  let pendingHoverSample = null;
+
+  function cancelPendingHoverSample() {
+    if (hoverSampleRafId !== null) {
+      cancelAnimationFrame(hoverSampleRafId);
+      hoverSampleRafId = null;
+    }
+    pendingHoverSample = null;
+  }
 
   function shouldAnimateContinuously() {
     return Boolean(activeTopic && activeTopic.animated && isPlaying);
@@ -328,6 +345,26 @@
           breadcrumbKey: "categories.kinematics"
         },
         {
+          entryId: "rectilinear-motion",
+          topicId: "rectilinear-motion",
+          breadcrumbKey: "categories.kinematics"
+        },
+        {
+          entryId: "pendulum-motion",
+          topicId: "pendulum-motion",
+          breadcrumbKey: "categories.oscillations"
+        },
+        {
+          entryId: "spring-oscillator",
+          topicId: "spring-oscillator",
+          breadcrumbKey: "categories.oscillations"
+        },
+        {
+          entryId: "orbital-mechanics",
+          topicId: "orbital-mechanics",
+          breadcrumbKey: "categories.astrophysics"
+        },
+        {
           entryId: "lorentz-force",
           topicId: "lorentz-force",
           breadcrumbKey: "categories.electromagnetism"
@@ -429,7 +466,7 @@
     }
     const parentRect = canvas.parentElement.getBoundingClientRect();
     const rects = [];
-    [overlayReadout, canvasFormulaOverlay, canvasGizmoControls, canvasZoomControls].forEach(el => {
+    [overlayReadout, canvasFormulaOverlay, canvasLiveCoordsOverlay, canvasGizmoControls, canvasZoomControls].forEach(el => {
       if (!el) return;
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) {
@@ -468,6 +505,10 @@
       updateZoomUI();
     }
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    if (isMultiCanvasTopic(activeTopic)) {
+      resizeMultiCanvases(dpr);
+      return;
+    }
     const targetW = Math.max(1, Math.round(rect.width * dpr));
     const targetH = Math.max(1, Math.round(rect.height * dpr));
     if (canvas.width !== targetW || canvas.height !== targetH || lastCanvasDpr !== dpr) {
@@ -689,6 +730,9 @@
     }
     if (overlayReadout && activeTopic && activeTopic.hideCanvasLegend) {
       overlayReadout.textContent = "";
+    }
+    if (canvasLiveCoordsOverlay && activeTopic && activeTopic.hideCanvasLegend) {
+      clearCanvasLiveCoordsOverlay();
     }
   }
 
@@ -1114,20 +1158,36 @@
     return navEntries[0] || null;
   }
 
-  function getSavedPlotColor(topic) {
-    const fallback = (topic && topic.defaultColor) || canvasEngine.DEFAULT_PLOT_COLOR;
-    if (!topic || !topic.id) return fallback;
+  function getTopicDefaultColor(topic, entryOrContext) {
+    if (!topic) return canvasEngine.DEFAULT_PLOT_COLOR;
+    const ctx = entryOrContext && entryOrContext.context ? entryOrContext.context : entryOrContext;
+    if (typeof topic.getDefaultColor === "function") {
+      return topic.getDefaultColor(ctx) || topic.defaultColor || canvasEngine.DEFAULT_PLOT_COLOR;
+    }
+    return topic.defaultColor || canvasEngine.DEFAULT_PLOT_COLOR;
+  }
+
+  function getPlotColorStorageKey(topic, entry) {
+    const id = (entry && entry.entryId) || (topic && topic.id) || "";
+    return id ? COLOR_STORAGE_PREFIX + id : "";
+  }
+
+  function getSavedPlotColor(topic, entry) {
+    const fallback = getTopicDefaultColor(topic, entry);
+    const key = getPlotColorStorageKey(topic, entry);
+    if (!key) return fallback;
     try {
-      return localStorage.getItem(COLOR_STORAGE_PREFIX + topic.id) || fallback;
+      return localStorage.getItem(key) || fallback;
     } catch (_) {
       return fallback;
     }
   }
 
-  function savePlotColor(topic, color) {
-    if (!topic || !topic.id) return;
+  function savePlotColor(topic, color, entry) {
+    const key = getPlotColorStorageKey(topic, entry);
+    if (!key) return;
     try {
-      localStorage.setItem(COLOR_STORAGE_PREFIX + topic.id, color);
+      localStorage.setItem(key, color);
     } catch (_) {}
   }
 
@@ -1194,6 +1254,174 @@
 
   function isMultiTabSim(topic) {
     return Boolean(topic && topic.animated && topic.multiTab);
+  }
+
+  function isMultiCanvasTopic(topic) {
+    return Boolean(topic && Array.isArray(topic.multiCanvases) && topic.multiCanvases.length > 0 && typeof topic.renderMultiCanvas === "function");
+  }
+
+  function resizeMultiCanvases(dprArg) {
+    if (!multiCanvasPanels.length) return;
+    const dpr = dprArg || Math.min(window.devicePixelRatio || 1, 3);
+    let changed = false;
+    multiCanvasPanels.forEach(panel => {
+      if (!panel || !panel.bodyEl || !panel.canvas || !panel.ctx) return;
+      const r = panel.bodyEl.getBoundingClientRect();
+      const logicalW = Math.max(1, r.width);
+      const logicalH = Math.max(1, r.height);
+      const targetW = Math.max(1, Math.round(logicalW * dpr));
+      const targetH = Math.max(1, Math.round(logicalH * dpr));
+      panel.width = logicalW;
+      panel.height = logicalH;
+      if (panel.canvas.width !== targetW || panel.canvas.height !== targetH || panel.dpr !== dpr) {
+        panel.canvas.width = targetW;
+        panel.canvas.height = targetH;
+        panel.dpr = dpr;
+        panel.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        changed = true;
+      }
+    });
+    if (changed) requestRender();
+  }
+
+  function updateMultiCanvasLocalizedTitles() {
+    multiCanvasPanels.forEach(panel => {
+      if (!panel || !panel.titleEl) return;
+      const titleText = panel.titleKey ? t(panel.titleKey) : (panel.title || "");
+      panel.titleEl.textContent = titleText;
+      if (panel.canvas) {
+        panel.canvas.setAttribute("aria-label", titleText);
+      }
+    });
+  }
+
+  function setupMultiCanvases(topic) {
+    multiCanvasPanels = [];
+    hoverMultiCanvasTime = null;
+    draggingMultiCanvasTime = false;
+    if (!multiCanvasGrid) return;
+    multiCanvasGrid.innerHTML = "";
+    const enabled = isMultiCanvasTopic(topic);
+    if (canvasWrapperEl) {
+      canvasWrapperEl.classList.toggle("is-multi-canvas", enabled);
+    }
+    multiCanvasGrid.hidden = !enabled;
+    if (!enabled) return;
+
+    topic.multiCanvases.forEach(def => {
+      const panelEl = document.createElement("section");
+      panelEl.className = "multi-canvas-panel";
+
+      const headerEl = document.createElement("div");
+      headerEl.className = "multi-canvas-header";
+
+      const titleEl = document.createElement("span");
+      titleEl.className = "multi-canvas-title";
+      const titleText = def.titleKey ? t(def.titleKey) : (def.title || def.id);
+      titleEl.textContent = titleText;
+
+      const readoutEl = document.createElement("span");
+      readoutEl.className = "multi-canvas-readout";
+
+      headerEl.appendChild(titleEl);
+      headerEl.appendChild(readoutEl);
+
+      const bodyEl = document.createElement("div");
+      bodyEl.className = "multi-canvas-body";
+
+      const panelCanvas = document.createElement("canvas");
+      panelCanvas.className = "multi-canvas-canvas";
+      panelCanvas.dataset.panelId = def.id;
+      panelCanvas.setAttribute("data-testid", `multi-canvas-${def.id}`);
+      panelCanvas.setAttribute("aria-label", titleText);
+      const panelCtx = panelCanvas.getContext("2d");
+
+      bodyEl.appendChild(panelCanvas);
+      panelEl.appendChild(headerEl);
+      panelEl.appendChild(bodyEl);
+      multiCanvasGrid.appendChild(panelEl);
+
+      const panelObj = {
+        id: def.id,
+        titleKey: def.titleKey || "",
+        title: def.title || def.id,
+        panelEl,
+        titleEl,
+        readoutEl,
+        bodyEl,
+        canvas: panelCanvas,
+        ctx: panelCtx,
+        width: 400,
+        height: 160,
+        dpr: 1
+      };
+      multiCanvasPanels.push(panelObj);
+
+      const resolveTimeFromEvent = (e) => {
+        if (!activeTopic || typeof activeTopic.findTimeAtMultiCanvasPos !== "function") return null;
+        const rect = panelCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        return activeTopic.findTimeAtMultiCanvasPos(
+          panelObj.id,
+          panelObj.width,
+          panelObj.height,
+          mx,
+          my,
+          paramTabs.flatMap(tab => [tab.committedParams || tab.params, tab.params])
+        );
+      };
+
+      panelCanvas.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 || !activeTopic) return;
+        const tVal = resolveTimeFromEvent(e);
+        if (!Number.isFinite(tVal)) return;
+        e.preventDefault();
+        if (isPlaying) {
+          pauseSimulation();
+        }
+        draggingMultiCanvasTime = true;
+        hoverMultiCanvasTime = tVal;
+        if (typeof panelCanvas.setPointerCapture === "function") {
+          try { panelCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        applySimTime(tVal);
+      });
+
+      panelCanvas.addEventListener("pointermove", (e) => {
+        if (!activeTopic) return;
+        const tVal = resolveTimeFromEvent(e);
+        if (draggingMultiCanvasTime) {
+          if (Number.isFinite(tVal)) {
+            hoverMultiCanvasTime = tVal;
+            applySimTime(tVal);
+          }
+          return;
+        }
+        if (hoverMultiCanvasTime !== tVal) {
+          hoverMultiCanvasTime = tVal;
+          requestRender();
+        }
+      });
+
+      const endScrub = (e) => {
+        if (draggingMultiCanvasTime) {
+          draggingMultiCanvasTime = false;
+          if (typeof panelCanvas.releasePointerCapture === "function") {
+            try { panelCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+          }
+          requestRender();
+        }
+      };
+      panelCanvas.addEventListener("pointerup", endScrub);
+      panelCanvas.addEventListener("pointercancel", endScrub);
+      panelCanvas.addEventListener("pointerleave", () => {
+        if (!draggingMultiCanvasTime && hoverMultiCanvasTime !== null) {
+          hoverMultiCanvasTime = null;
+          requestRender();
+        }
+      });
+    });
   }
 
   function supportsCoordinateZoom(topic) {
@@ -1523,7 +1751,7 @@
 
   function createDefaultParams(topic, plotColor, context) {
     const p = {
-      plotColor: plotColor || getSavedPlotColor(topic)
+      plotColor: plotColor || getSavedPlotColor(topic, context || activeEntry)
     };
     topic.sliders.forEach(s => {
       p[s.id] = s.default;
@@ -1563,9 +1791,13 @@
   }
 
   function getNextTabColor() {
+    const used = paramTabs.map(tab => tab && tab.params && tab.params.plotColor).filter(Boolean);
+    if (utils && typeof utils.pickDistinctPlotColors === "function") {
+      return utils.pickDistinctPlotColors(used, 1)[0] || canvasEngine.DEFAULT_PLOT_COLOR;
+    }
     const presets = getPresetColors();
-    const used = new Set(paramTabs.map(tab => (tab.params.plotColor || "").toLowerCase()));
-    const unused = presets.find(hex => !used.has(hex.toLowerCase()));
+    const usedSet = new Set(used.map(hex => String(hex).toLowerCase()));
+    const unused = presets.find(hex => !usedSet.has(hex.toLowerCase()));
     return unused || presets[paramTabs.length % presets.length] || canvasEngine.DEFAULT_PLOT_COLOR;
   }
 
@@ -2380,6 +2612,10 @@
         refreshAllParamUI();
         if (activeTopic && activeTopic.animated && source === "range") {
           hasPendingLiveDetailsUpdate = true;
+          if (isMultiCanvasTopic(activeTopic)) {
+            renderMath(activeTopic.getFormulaLatex(params, getContextWithTab()));
+            updateLiveValuesOnly(true);
+          }
         } else {
           hasPendingLiveDetailsUpdate = false;
           updateFormulaAndReadout();
@@ -2570,7 +2806,7 @@
         }
         colorInput.value = hex;
         if (activeTabIndex === 0 && !(opts && opts.skipSave)) {
-          savePlotColor(activeTopic, hex);
+          savePlotColor(activeTopic, hex, activeEntry);
         }
         swatchEls.forEach(item => {
           const curHex = item.el.dataset.color || item.hex;
@@ -2602,9 +2838,9 @@
 
   function renderCanvasFormulas() {
     if (!canvasFormulaOverlay || !activeTopic) return;
-    if (activeTopic.hideCanvasLegend || typeof activeTopic.getFormulaLatex !== "function") {
+    if (activeTopic.hideCanvasLegend || isMultiCanvasTopic(activeTopic) || typeof activeTopic.getFormulaLatex !== "function") {
       canvasFormulaOverlay.innerHTML = "";
-      canvasFormulaOverlay.style.display = activeTopic.hideCanvasLegend ? "none" : "";
+      canvasFormulaOverlay.style.display = (activeTopic.hideCanvasLegend || isMultiCanvasTopic(activeTopic)) ? "none" : "";
       lastCanvasFormulaKey = "";
       return;
     }
@@ -2671,11 +2907,103 @@
     updateCanvasHudAvoidRects();
   }
 
-  function updateLiveValuesOnly() {
-    if (!activeTopic || (activeTopic.animated && isDraggingRangeSlider)) return false;
+  function clearCanvasLiveCoordsOverlay() {
+    if (!canvasLiveCoordsOverlay) return;
+    const wasVisible = !canvasLiveCoordsOverlay.hidden;
+    if (canvasLiveCoordsOverlay.childElementCount > 0) {
+      canvasLiveCoordsOverlay.textContent = "";
+    }
+    canvasLiveCoordsOverlay.hidden = true;
+    lastCanvasLiveCoordsKey = "";
+    if (wasVisible) {
+      updateCanvasHudAvoidRects();
+    }
+  }
+
+  function renderCanvasLiveCoords(p, state, context) {
+    if (
+      !canvasLiveCoordsOverlay ||
+      !activeTopic ||
+      activeTopic.hideCanvasLegend ||
+      isMultiCanvasTopic(activeTopic) ||
+      typeof activeTopic.getLiveCanvasLegendItems !== "function"
+    ) {
+      clearCanvasLiveCoordsOverlay();
+      return;
+    }
+
+    const rawItems = activeTopic.getLiveCanvasLegendItems(p, state, context);
+    const items = Array.isArray(rawItems)
+      ? rawItems.filter(it => it && typeof it.text === "string" && it.text.length > 0)
+      : [];
+
+    if (items.length === 0) {
+      clearCanvasLiveCoordsOverlay();
+      return;
+    }
+
+    const layoutKey = items.map(it => `${it.id || ""}:${it.symbol || ""}:${it.isVector ? 1 : 0}`).join("|");
+    if (layoutKey !== lastCanvasLiveCoordsKey || canvasLiveCoordsOverlay.hidden) {
+      canvasLiveCoordsOverlay.textContent = "";
+      items.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "canvas-live-coord-row";
+
+        const dot = document.createElement("span");
+        dot.className = "canvas-live-coord-dot";
+        dot.style.backgroundColor = item.color || canvasEngine.DEFAULT_PLOT_COLOR;
+        row.appendChild(dot);
+
+        const symEl = document.createElement("span");
+        symEl.className = "canvas-live-coord-sym" + (item.isVector ? " is-vector" : "");
+        symEl.textContent = item.symbol || "";
+        row.appendChild(symEl);
+
+        const valEl = document.createElement("span");
+        valEl.className = "canvas-live-coord-val";
+        setTextWithPhi(valEl, item.text);
+        valEl._lastText = item.text;
+        row.appendChild(valEl);
+
+        canvasLiveCoordsOverlay.appendChild(row);
+      });
+      canvasLiveCoordsOverlay.hidden = false;
+      lastCanvasLiveCoordsKey = layoutKey;
+      updateCanvasHudAvoidRects();
+      return;
+    }
+
+    const rows = canvasLiveCoordsOverlay.children;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const row = rows[i];
+      if (!row) continue;
+      const dot = row.children[0];
+      const valEl = row.children[2];
+      const nextColor = item.color || canvasEngine.DEFAULT_PLOT_COLOR;
+      if (dot && dot._lastBgColor !== nextColor) {
+        dot.style.backgroundColor = nextColor;
+        dot._lastBgColor = nextColor;
+      }
+      if (valEl && valEl._lastText !== item.text) {
+        setTextWithPhi(valEl, item.text);
+        valEl._lastText = item.text;
+      }
+    }
+  }
+
+  function updateLiveValuesOnly(usePreviewParams = false) {
+    if (!activeTopic) return false;
+    const isMultiCanvas = isMultiCanvasTopic(activeTopic);
     const activeTab = paramTabs[activeTabIndex];
+    const shouldPreview = isMultiCanvas && (usePreviewParams || Boolean(activeTab && activeTab.hasPendingCommit));
+    if (activeTopic.animated && isDraggingRangeSlider && !shouldPreview) {
+      return false;
+    }
     const liveParams = activeTopic.animated
-      ? ((activeTab && activeTab.committedParams) || committedSimParams)
+      ? (shouldPreview
+          ? params
+          : ((activeTab && activeTab.committedParams) || committedSimParams))
       : params;
     const liveState = activeTopic.animated
       ? ((activeTab && activeTab.simState) || simState)
@@ -2723,20 +3051,31 @@
 
             const textSpan = document.createElement("span");
             textSpan.className = "live-detail-text";
-            textSpan.innerHTML = item.html;
+            if (!item.html.includes("<")) {
+              setTextWithPhi(textSpan, item.html);
+            } else {
+              textSpan.innerHTML = item.html;
+              if (item.html.includes("φ")) upgradePhiTextNodes(textSpan);
+            }
             textSpan._lastRawHtml = item.html;
-            upgradePhiTextNodes(textSpan);
 
             labelEl.appendChild(cb);
             labelEl.appendChild(textSpan);
             row.appendChild(labelEl);
+            row._checkboxEl = cb;
+            row._textSpanEl = textSpan;
           } else {
             const textSpan = document.createElement("span");
             textSpan.className = "live-detail-text";
-            textSpan.innerHTML = item.html;
+            if (!item.html.includes("<")) {
+              setTextWithPhi(textSpan, item.html);
+            } else {
+              textSpan.innerHTML = item.html;
+              if (item.html.includes("φ")) upgradePhiTextNodes(textSpan);
+            }
             textSpan._lastRawHtml = item.html;
-            upgradePhiTextNodes(textSpan);
             row.appendChild(textSpan);
+            row._textSpanEl = textSpan;
           }
 
           liveValuesDisplay.appendChild(row);
@@ -2751,15 +3090,22 @@
           const isPlottable = Boolean(item.plottable && item.id);
           if (isPlottable) {
             const checked = isDetailItemChecked(item);
-            row.classList.toggle("is-unchecked", !checked);
-            const cb = row.querySelector(".live-detail-checkbox");
-            if (cb && cb.checked !== checked) cb.checked = checked;
+            if (row._lastChecked !== checked) {
+              row.classList.toggle("is-unchecked", !checked);
+              const cb = row._checkboxEl || row.querySelector(".live-detail-checkbox");
+              if (cb && cb.checked !== checked) cb.checked = checked;
+              row._lastChecked = checked;
+            }
           }
-          const textSpan = row.querySelector(".live-detail-text");
+          const textSpan = row._textSpanEl || row.querySelector(".live-detail-text");
           if (textSpan && textSpan._lastRawHtml !== item.html) {
-            textSpan.innerHTML = item.html;
             textSpan._lastRawHtml = item.html;
-            upgradePhiTextNodes(textSpan);
+            if (!item.html.includes("<")) {
+              setTextWithPhi(textSpan, item.html);
+            } else {
+              textSpan.innerHTML = item.html;
+              if (item.html.includes("φ")) upgradePhiTextNodes(textSpan);
+            }
           }
         });
       }
@@ -2841,6 +3187,7 @@
 
   function selectEntry(entry) {
     if (!entry || !entry.topic) return;
+    cancelPendingHoverSample();
     editingTabIndex = -1;
     pointEditorCtrl.close();
     activeTouches.clear();
@@ -2872,6 +3219,7 @@
     activeTopic = entry.topic;
     detailVisibilityCache = loadTopicDetailVisibility(activeTopic, activeEntry);
     detailDefaultsCache = {};
+    setupMultiCanvases(activeTopic);
     updateGizmoToggleUI();
 
     persistActiveEntry(entry);
@@ -2896,7 +3244,7 @@
     nextTabNumber = 1;
     const firstNum = nextTabNumber++;
     const firstCtx = getActiveContext();
-    const initialParams = createDefaultParams(activeTopic, getSavedPlotColor(activeTopic), firstCtx);
+    const initialParams = createDefaultParams(activeTopic, getSavedPlotColor(activeTopic, entry), firstCtx);
     const initialCommitted = cloneParams(initialParams);
     paramTabs = [
       {
@@ -3963,6 +4311,7 @@
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
       if (panMode === "touch2" && activeTouches.size >= 2) {
+        cancelPendingHoverSample();
         const centroid = getTouchCentroid();
         const nextDist = getTouchDistance();
         if (centroid) {
@@ -4009,11 +4358,23 @@
       if (activeTouches.size >= 2) return;
     }
 
-    const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    if (panMode === "mousePan") {
+      cancelPendingHoverSample();
+      const dx = e.clientX - panLastX;
+      const dy = e.clientY - panLastY;
+      panLastX = e.clientX;
+      panLastY = e.clientY;
+      viewState.offsetX = canvasEngine.clampOffset(viewState.offsetX + dx);
+      viewState.offsetY = canvasEngine.clampOffset(viewState.offsetY + dy);
+      requestRender();
+      return;
+    }
 
     if (draggingGizmoHandleId && gizmoDragState && supportsTransformGizmo(activeTopic)) {
+      cancelPendingHoverSample();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
       const moveDist = Math.hypot(mx - gizmoDragState.downScreenX, my - gizmoDragState.downScreenY);
       if (moveDist > (gizmoDragState.maxMovePx || 0)) {
         gizmoDragState.maxMovePx = moveDist;
@@ -4071,8 +4432,12 @@
     }
 
     if (draggingSimTime && draggingTabIndex !== -1) {
+      cancelPendingHoverSample();
       const tab = paramTabs[draggingTabIndex];
       if (!tab || !supportsSimScrubbing(activeTopic)) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
       const { width, height } = getCanvasLogicalSize();
       const snap = activeTopic.findClosestTimeAtScreenPos(
         tab.committedParams || tab.params,
@@ -4092,8 +4457,12 @@
     }
 
     if (draggingTabIndex !== -1) {
+      cancelPendingHoverSample();
       const tab = paramTabs[draggingTabIndex];
       if (!tab) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
       const { width, height } = getCanvasLogicalSize();
       if (draggingHandleId && supportsInteractiveHandles(activeTopic)) {
         const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, viewState);
@@ -4161,18 +4530,27 @@
       return;
     }
 
-    if (panMode === "mousePan") {
-      const dx = e.clientX - panLastX;
-      const dy = e.clientY - panLastY;
-      panLastX = e.clientX;
-      panLastY = e.clientY;
-      viewState.offsetX = canvasEngine.clampOffset(viewState.offsetX + dx);
-      viewState.offsetY = canvasEngine.clampOffset(viewState.offsetY + dy);
-      requestRender();
-      return;
-    }
+    scheduleIdleHoverSample(e.clientX, e.clientY, e.pointerType);
+  });
 
-    let gizmoHoverHit = findGizmoAtScreenPos(mx, my, e.pointerType === "touch");
+  function scheduleIdleHoverSample(clientX, clientY, pointerType) {
+    pendingHoverSample = { clientX, clientY, pointerType };
+    if (hoverSampleRafId !== null) return;
+    hoverSampleRafId = requestAnimationFrame(() => {
+      hoverSampleRafId = null;
+      const sample = pendingHoverSample;
+      pendingHoverSample = null;
+      if (!sample || !supportsCoordinateZoom(activeTopic)) return;
+      if (draggingTabIndex !== -1 || draggingSimTime || draggingGizmoHandleId || panMode !== null) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = sample.clientX - rect.left;
+      const my = sample.clientY - rect.top;
+      processIdleHoverSample(mx, my, sample.pointerType);
+    });
+  }
+
+  function processIdleHoverSample(mx, my, pointerType) {
+    let gizmoHoverHit = findGizmoAtScreenPos(mx, my, pointerType === "touch");
     if (gizmoHoverHit && gizmoHoverHit.kind === "anchor") {
       const lblIdx =
         (supportsSimScrubbing(activeTopic) || supportsInteractiveHandles(activeTopic) || supportsCurvePointEditing(activeTopic))
@@ -4215,7 +4593,7 @@
         showLabelsAndPoint &&
         nextHovered === -1 &&
         nextLabelHovered === -1 &&
-        e.pointerType !== "touch" &&
+        pointerType !== "touch" &&
         !pointEditorCtrl.isOpen()
       ) {
         const activeTab = paramTabs[activeTabIndex];
@@ -4271,7 +4649,7 @@
         !activeTopic.disableHoverCurvePoint &&
         nextHovered === -1 &&
         nextLabelHovered === -1 &&
-        e.pointerType !== "touch" &&
+        pointerType !== "touch" &&
         !pointEditorCtrl.isOpen() &&
         typeof activeTopic.snapToInteractiveCurve === "function"
       ) {
@@ -4340,7 +4718,7 @@
       showLabelsAndPoint &&
       nextHovered === -1 &&
       nextLabelHovered === -1 &&
-      e.pointerType !== "touch" &&
+      pointerType !== "touch" &&
       !pointEditorCtrl.isOpen()
     ) {
       const activeTab = paramTabs[activeTabIndex];
@@ -4383,7 +4761,7 @@
     }
 
     updateIdleCursor();
-  });
+  }
 
   function endPointerAction(e) {
     if (e.pointerType === "touch") {
@@ -4489,6 +4867,7 @@
   canvas.addEventListener("pointerup", endPointerAction);
   canvas.addEventListener("pointercancel", endPointerAction);
   canvas.addEventListener("pointerleave", () => {
+    cancelPendingHoverSample();
     if (draggingTabIndex === -1 && !draggingSimTime && !draggingGizmoHandleId && panMode === null) {
       const hadHover =
         hoveredTabIndex !== -1 ||
@@ -4586,6 +4965,42 @@
       canvasEngine.clearPlacedLabels();
     }
 
+    if (isMultiCanvasTopic(activeTopic)) {
+      if (overlayReadout) overlayReadout.textContent = "";
+      clearCanvasLiveCoordsOverlay();
+      const activeTab = paramTabs[activeTabIndex];
+      const allTabs = paramTabs.map((tab, idx) => ({
+        params: tab.committedParams || tab.params,
+        previewParams: tab.params,
+        state: tab.simState,
+        isActive: idx === activeTabIndex,
+        tabIndex: idx,
+        graphName: getTabNameInfo(tab)
+      }));
+      multiCanvasPanels.forEach(panel => {
+        if (!panel || !panel.ctx) return;
+        panel.ctx.clearRect(0, 0, panel.width, panel.height);
+        const readout = activeTopic.renderMultiCanvas(
+          panel.id,
+          panel.ctx,
+          panel.width,
+          panel.height,
+          activeTab ? (activeTab.committedParams || activeTab.params) : committedSimParams,
+          activeTab ? activeTab.simState : simState,
+          {
+            allTabs,
+            activeTabIndex,
+            hoverTime: hoverMultiCanvasTime,
+            isDraggingTime: draggingMultiCanvasTime
+          }
+        );
+        if (panel.readoutEl) {
+          panel.readoutEl.textContent = readout || "";
+        }
+      });
+      return;
+    }
+
     if (multiSim) {
       if (typeof activeTopic.renderBackground === "function") {
         activeTopic.renderBackground(ctx, width, height, viewState);
@@ -4638,6 +5053,14 @@
         multi && activeTab && readoutText
           ? `${getTabLabel(activeTab)} • ${readoutText}`
           : (readoutText || "")
+      );
+      renderCanvasLiveCoords(
+        activeTab ? (activeTab.committedParams || activeTab.params) : committedSimParams,
+        activeTab ? activeTab.simState : simState,
+        {
+          ...getContextWithTab(activeTab),
+          previewParams: activeTab ? activeTab.params : params
+        }
       );
 
       if (
@@ -4730,6 +5153,7 @@
             : (readoutText || "")
         );
       }
+      clearCanvasLiveCoordsOverlay();
 
       if (
         hoverCurvePoint &&
@@ -4775,6 +5199,10 @@
         });
       }
       setTextWithPhi(overlayReadout, readoutText || "");
+      renderCanvasLiveCoords(simParams, simState, {
+        ...getContextWithTab(paramTabs[0]),
+        previewParams: params
+      });
     }
   }
 
@@ -4837,15 +5265,16 @@
             tab.committedParams.plotColor = remapColor(tab.committedParams.plotColor);
           }
         });
-        if (activeTopic && activeTopic.id) {
-          try {
-            const savedKey = COLOR_STORAGE_PREFIX + activeTopic.id;
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const savedKey = localStorage.key(i);
+            if (!savedKey || !savedKey.startsWith(COLOR_STORAGE_PREFIX)) continue;
             const savedColor = localStorage.getItem(savedKey);
             if (savedColor && colorMap.has(savedColor.toLowerCase())) {
               localStorage.setItem(savedKey, colorMap.get(savedColor.toLowerCase()));
             }
-          } catch (_) {}
-        }
+          }
+        } catch (_) {}
       }
     }
     if (slidersContainer) {
@@ -5074,6 +5503,7 @@
       setTextWithPhi(topicDescription, getEntryDescription(activeEntry));
       updateTransportUI();
       updateGizmoToggleUI();
+      updateMultiCanvasLocalizedTitles();
       renderParamTabs();
       renderParamControls();
       lastCanvasFormulaKey = "";
@@ -5127,5 +5557,15 @@
     document.fonts.ready.then(() => {
       requestRender();
     });
+  }
+  if (typeof utils.ensureMathJs === "function") {
+    const warmupMath = () => {
+      utils.ensureMathJs().catch(() => {});
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(warmupMath, { timeout: 2500 });
+    } else {
+      setTimeout(warmupMath, 1500);
+    }
   }
 })();

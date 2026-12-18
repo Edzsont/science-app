@@ -6,6 +6,9 @@
     categoryKey: "trigonometry",
     category: "Mathematics • Trigonometry",
     title: "Cosine (cos)",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[5];
+    },
     description: "Explore f(x) = A·cos(ωx + φ) + c (or 2πfx + φ) with amplitude A, frequency mode ω / f, phase φ, and vertical shift c.",
     animated: false,
     axisUnits: { x: "pi" },
@@ -131,8 +134,6 @@
       ctx.stroke();
       ctx.restore();
 
-      T.renderWaveDetailAnnotations(this, ctx, width, height, p, options, plotColor, "cos");
-
       const tx = this.clampTrackerX(
         options && options.trackerX !== undefined ? options.trackerX : this.getDefaultTrackerX(p)
       );
@@ -152,6 +153,8 @@
           view
         });
       }
+
+      T.renderWaveDetailAnnotations(this, ctx, width, height, p, options, plotColor, "cos");
 
       T.renderWaveNameSign(this, ctx, width, height, p, options, tx, ty, plotColor);
 

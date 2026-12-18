@@ -16,6 +16,9 @@
     categoryKey: "trigonometry",
     category: "Mathematics • Trigonometry",
     title: "Arccosine (arccos)",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[8];
+    },
     description: "Explore f(x) = A·arccos(ωx + φ) + c (or 2πfx + φ) with bounded domain, range, and inverse point solving.",
     animated: false,
     axisUnits: { y: "pi" },

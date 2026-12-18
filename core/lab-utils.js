@@ -295,6 +295,45 @@
     };
   }
 
+  const MATHJS_CDN_URL = "https://cdn.jsdelivr.net/npm/mathjs@13.0.3/lib/browser/math.min.js";
+  let mathJsLoadPromise = null;
+
+  function ensureMathJs() {
+    if (window.math && typeof window.math.evaluate === "function") {
+      return Promise.resolve(window.math);
+    }
+    if (mathJsLoadPromise) return mathJsLoadPromise;
+    mathJsLoadPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-lab-mathjs="true"]');
+      if (existing) {
+        existing.addEventListener("load", () => resolve(window.math), { once: true });
+        existing.addEventListener("error", () => {
+          mathJsLoadPromise = null;
+          reject(new Error("mathjs load failed"));
+        }, { once: true });
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = MATHJS_CDN_URL;
+      script.async = true;
+      script.dataset.labMathjs = "true";
+      script.onload = () => {
+        if (window.math && typeof window.math.evaluate === "function") {
+          resolve(window.math);
+        } else {
+          mathJsLoadPromise = null;
+          reject(new Error("mathjs unavailable"));
+        }
+      };
+      script.onerror = () => {
+        mathJsLoadPromise = null;
+        reject(new Error("mathjs load failed"));
+      };
+      document.head.appendChild(script);
+    });
+    return mathJsLoadPromise;
+  }
+
   function parseNormalizedNumeric(normalized, skipSymbolicAst) {
     if (!normalized) return NaN;
     let parsed = Number(normalized);
@@ -495,8 +534,16 @@
       readCssVar(styles, "--plot-color-3"),
       readCssVar(styles, "--plot-color-4"),
       readCssVar(styles, "--plot-color-5"),
-      readCssVar(styles, "--plot-color-6")
+      readCssVar(styles, "--plot-color-6"),
+      readCssVar(styles, "--plot-color-7"),
+      readCssVar(styles, "--plot-color-8"),
+      readCssVar(styles, "--plot-color-9"),
+      readCssVar(styles, "--plot-color-10")
     ].filter(Boolean);
+
+    const detailPrimary = readCssVar(styles, "--detail-primary") || readCssVar(styles, "--accent");
+    const detailSecondary = readCssVar(styles, "--detail-secondary") || readCssVar(styles, "--danger");
+    const detailTertiary = readCssVar(styles, "--detail-tertiary") || readCssVar(styles, "--canvas-ticks");
 
     const resolved = {
       isLight,
@@ -504,8 +551,11 @@
       axes: readCssVar(styles, "--canvas-axes"),
       ticks: readCssVar(styles, "--canvas-ticks"),
       asymptote: readCssVar(styles, "--canvas-asymptote"),
-      accent: readCssVar(styles, "--accent"),
-      accentPoint: readCssVar(styles, "--success"),
+      detailPrimary,
+      detailSecondary,
+      detailTertiary,
+      accent: detailSecondary,
+      accentPoint: detailPrimary,
       ground: readCssVar(styles, "--canvas-ground"),
       fieldStroke: readCssVar(styles, "--canvas-field-stroke"),
       fieldFill: readCssVar(styles, "--canvas-field-fill"),
@@ -559,7 +609,20 @@
     return dr * dr + dg * dg + db * db;
   }
 
-  function pickDistinctPlotColors(excludeHex, count) {
+  function normalizeExcludeList(excludeHexOrList) {
+    const raw = Array.isArray(excludeHexOrList) ? excludeHexOrList : [excludeHexOrList];
+    const out = [];
+    raw.forEach(hex => {
+      if (!hex) return;
+      const norm = String(hex).trim();
+      if (norm && !out.some(a => a.toLowerCase() === norm.toLowerCase())) {
+        out.push(norm);
+      }
+    });
+    return out;
+  }
+
+  function pickDistinctPlotColors(excludeHexOrList, count) {
     const tc = getThemeColors();
     const candidates = [];
     const pushUnique = (hex) => {
@@ -571,11 +634,9 @@
       }
     };
     (tc.presetPlots || []).forEach(pushUnique);
-    pushUnique(tc.accent);
-    pushUnique(tc.accentPoint);
 
     const chosen = [];
-    const avoid = excludeHex ? [String(excludeHex).trim()] : [];
+    const avoid = normalizeExcludeList(excludeHexOrList);
     const needed = Math.max(1, Number(count) || 1);
 
     for (let i = 0; i < needed; i++) {
@@ -589,7 +650,7 @@
           const d = colorDistanceSq(cand, avoid[k]);
           if (d < minDist) minDist = d;
         }
-        // Threshold to avoid near-identical hues (e.g. cyan vs azure) when another hue is free
+        // Threshold to avoid near-identical hues when another distinct hue is free
         const effectiveDist = minDist < 6500 ? minDist * 0.5 : minDist;
         if (effectiveDist > bestMinDist) {
           bestMinDist = effectiveDist;
@@ -602,6 +663,54 @@
       if (best) {
         chosen.push(best);
         avoid.push(best);
+      }
+    }
+    return chosen;
+  }
+
+  function pickDistinctDetailColors(excludeHexOrList, count) {
+    const tc = getThemeColors();
+    const pool = [];
+    [tc.detailPrimary, tc.detailSecondary, tc.detailTertiary].forEach(hex => {
+      if (!hex) return;
+      const norm = String(hex).trim();
+      if (norm && !pool.some(c => c.toLowerCase() === norm.toLowerCase())) {
+        pool.push(norm);
+      }
+    });
+
+    const avoid = normalizeExcludeList(excludeHexOrList);
+    const chosen = [];
+    const needed = Math.max(1, Number(count) || 1);
+
+    for (let i = 0; i < needed; i++) {
+      // Preserve semantic priority (detailPrimary -> detailSecondary -> detailTertiary)
+      // while skipping candidates already chosen or too close to excluded plot colors.
+      let pick = pool.find(cand => {
+        if (chosen.some(c => c.toLowerCase() === cand.toLowerCase())) return false;
+        return !avoid.some(a => a.toLowerCase() === cand.toLowerCase() || colorDistanceSq(cand, a) < 3600);
+      });
+      if (!pick && pool.length > 0) {
+        let best = null;
+        let bestScore = -1;
+        for (let j = 0; j < pool.length; j++) {
+          const cand = pool[j];
+          if (chosen.some(c => c.toLowerCase() === cand.toLowerCase())) continue;
+          let minDist = Infinity;
+          for (let k = 0; k < avoid.length; k++) {
+            const d = colorDistanceSq(cand, avoid[k]);
+            if (d < minDist) minDist = d;
+          }
+          if (minDist > bestScore) {
+            bestScore = minDist;
+            best = cand;
+          }
+        }
+        pick = best || pool[i % pool.length];
+      }
+      if (pick) {
+        chosen.push(pick);
+        avoid.push(pick);
       }
     }
     return chosen;
@@ -624,6 +733,10 @@
     }
 
     el.textContent = "";
+    const isBox = el.classList && (el.classList.contains("formula-box") || el.classList.contains("generic-formula-box"));
+    const boxStyle = isBox && typeof window !== "undefined" && window.getComputedStyle ? window.getComputedStyle(el) : null;
+    const padX = boxStyle ? (parseFloat(boxStyle.paddingLeft) || 0) + (parseFloat(boxStyle.paddingRight) || 0) : 20;
+    const availW = isBox && el.clientWidth > padX + 40 ? el.clientWidth - padX : 0;
     rows.forEach(rowLatex => {
       const lineEl = document.createElement("div");
       lineEl.className = "formula-line";
@@ -633,11 +746,17 @@
         lineEl.textContent = rowLatex;
       }
       el.appendChild(lineEl);
+      if (availW > 0 && lineEl.scrollWidth > availW) {
+        const ratio = Math.max(0.72, availW / lineEl.scrollWidth);
+        lineEl.style.fontSize = `${ratio.toFixed(3)}em`;
+      }
     });
   }
 
   function upgradePhiTextNodes(rootEl) {
     if (!rootEl || typeof document === "undefined" || typeof document.createTreeWalker !== "function") return;
+    const fullText = rootEl.textContent;
+    if (!fullText || !fullText.includes("φ")) return;
     const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
     const targets = [];
     let node;
@@ -672,25 +791,43 @@
   function setTextWithPhi(el, text) {
     if (!el) return;
     const str = String(text === undefined || text === null ? "" : text);
-    if (el.dataset && el.dataset.lastPhiRaw === str) return;
-    if (el.dataset) el.dataset.lastPhiRaw = str;
+    if (el._lastPhiRaw === str) return;
+    el._lastPhiRaw = str;
     if (!str.includes("φ") || typeof document === "undefined") {
+      el._phiNodes = null;
       el.textContent = str;
       return;
     }
+    const parts = str.split(/(φ)/g).filter(Boolean);
+    const prevNodes = el._phiNodes;
+    if (
+      prevNodes &&
+      prevNodes.length === parts.length &&
+      prevNodes.every((entry, idx) => (entry.isPhi ? parts[idx] === "φ" : parts[idx] !== "φ"))
+    ) {
+      for (let i = 0; i < parts.length; i++) {
+        if (!prevNodes[i].isPhi && prevNodes[i].node.nodeValue !== parts[i]) {
+          prevNodes[i].node.nodeValue = parts[i];
+        }
+      }
+      return;
+    }
     el.textContent = "";
-    const parts = str.split(/(φ)/g);
+    const cachedNodes = [];
     parts.forEach(part => {
-      if (!part) return;
       if (part === "φ") {
         const span = document.createElement("span");
         span.className = "sym-phi";
         span.textContent = "φ";
         el.appendChild(span);
+        cachedNodes.push({ isPhi: true, node: span });
       } else {
-        el.appendChild(document.createTextNode(part));
+        const tn = document.createTextNode(part);
+        el.appendChild(tn);
+        cachedNodes.push({ isPhi: false, node: tn });
       }
     });
+    el._phiNodes = cachedNodes;
   }
 
   const GRAPH_NAME_SEQUENCES = {
@@ -807,7 +944,8 @@
 
     if (kind === "sim") {
       const n = tab && tab.id !== undefined ? tab.id : 1;
-      const defaultText = t("ui.simTabLabel", { n });
+      const labelKey = (topic && topic.simTabLabelKey) || "ui.simTabLabel";
+      const defaultText = t(labelKey, { n });
       const labelText = isCustom ? rawCustom : defaultText;
       return {
         kind,
@@ -1221,6 +1359,7 @@
     translateOrFallback,
     fmt,
     formatFixed,
+    ensureMathJs,
     parseNumericInput,
     parseSymbolicInput,
     buildFractionDescriptor,
@@ -1235,6 +1374,7 @@
     getThemeColors,
     getPresetColors,
     pickDistinctPlotColors,
+    pickDistinctDetailColors,
     renderMathTo,
     upgradePhiTextNodes,
     setTextWithPhi,
@@ -1255,5 +1395,7 @@
     getAngleBadgeTokens,
     getAngleReadoutRows
   };
-  window.pickLabDistinctColors = pickDistinctPlotColors;
+  window.pickLabPlotColors = pickDistinctPlotColors;
+  window.pickLabDetailColors = pickDistinctDetailColors;
+  window.pickLabDistinctColors = pickDistinctDetailColors;
 })();

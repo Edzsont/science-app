@@ -3,6 +3,9 @@ window.registerTopic({
   categoryKey: "algebra",
   category: "Mathematics • Algebra",
   title: "Quadratic Function Explorer",
+  get defaultColor() {
+    return window.getLabThemeColors().presetPlots[4];
+  },
   genericFormula: String.raw`f(x) = a(x + b)^2 + c`,
   description: "Adjust parameters a, b, and c to explore f(x) = a(x + b)² + c, vertex shifts, vertical stretch, and reflections.",
   animated: false,

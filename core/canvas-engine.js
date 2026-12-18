@@ -110,18 +110,27 @@
     };
   }
 
-  function renderCoordinateGrid(ctx, width, height, view, showTicks, options) {
-    const opts = options && typeof options === "object"
-      ? options
-      : (showTicks && typeof showTicks === "object" ? showTicks : {});
-    const shouldShowTicks = showTicks === undefined
-      ? true
-      : (typeof showTicks === "object" ? showTicks.showTicks !== false : showTicks !== false);
-    const isPiX = opts.xAxisUnit === "pi";
-    const isPiY = opts.yAxisUnit === "pi";
+  const textWidthCache = new Map();
+  function measureTextCached(ctx, font, str) {
+    const key = `${font}|${str}`;
+    const cached = textWidthCache.get(key);
+    if (cached !== undefined) return cached;
+    if (ctx.font !== font) ctx.font = font;
+    const w = ctx.measureText(str).width;
+    if (textWidthCache.size >= 600) {
+      const oldest = textWidthCache.keys().next().value;
+      if (oldest !== undefined) textWidthCache.delete(oldest);
+    }
+    textWidthCache.set(key, w);
+    return w;
+  }
 
+  let gridCacheCanvas = null;
+  let gridCacheCtx = null;
+  let gridCacheKey = "";
+
+  function drawCoordinateGridDirect(ctx, width, height, view, shouldShowTicks, isPiX, isPiY, themeColors) {
     const { scale, cx, cy } = getCoordinateMetrics(width, height, view);
-    const themeColors = getThemeColors();
     const { stepX, stepY, piStepX, piStepY } = getGridSteps(scale, {
       axisUnits: {
         x: isPiX ? "pi" : undefined,
@@ -182,7 +191,8 @@
     if (shouldShowTicks) {
       ctx.save();
       ctx.fillStyle = themeColors.ticks;
-      ctx.font = "13px monospace";
+      const tickFont = "13px monospace";
+      ctx.font = tickFont;
 
       const xLabelY = Math.min(Math.max(cy + 16, 16), height - 7);
       ctx.textAlign = "center";
@@ -195,7 +205,7 @@
         const px = cx + ux * scale;
         if (px <= 20 || px >= width - 20) continue;
         const lbl = isPiX ? formatPiTick(k, piStepX.num, piStepX.den) : formatAxisTick(ux);
-        const w = ctx.measureText(lbl).width;
+        const w = measureTextCached(ctx, tickFont, lbl);
         if (w > maxTickW) maxTickW = w;
       }
       const xLabelStride =
@@ -211,7 +221,7 @@
         const px = cx + ux * scale;
         if (px <= 20 || px >= width - 20) continue;
         const label = isPiX ? formatPiTick(k, piStepX.num, piStepX.den) : formatAxisTick(ux);
-        const halfW = ctx.measureText(label).width * 0.5;
+        const halfW = measureTextCached(ctx, tickFont, label) * 0.5;
         if (px - halfW < lastXLabelRight + 7) continue;
         ctx.fillText(label, px, xLabelY);
         lastXLabelRight = px + halfW;
@@ -233,6 +243,60 @@
       }
       ctx.restore();
     }
+  }
+
+  function renderCoordinateGrid(ctx, width, height, view, showTicks, options) {
+    const opts = options && typeof options === "object"
+      ? options
+      : (showTicks && typeof showTicks === "object" ? showTicks : {});
+    const shouldShowTicks = showTicks === undefined
+      ? true
+      : (typeof showTicks === "object" ? showTicks.showTicks !== false : showTicks !== false);
+    const isPiX = opts.xAxisUnit === "pi";
+    const isPiY = opts.yAxisUnit === "pi";
+    const themeColors = getThemeColors();
+
+    if (typeof document === "undefined" || typeof document.createElement !== "function" || width <= 0 || height <= 0) {
+      drawCoordinateGridDirect(ctx, width, height, view, shouldShowTicks, isPiX, isPiY, themeColors);
+      return;
+    }
+
+    let dpr = 1;
+    if (typeof ctx.getTransform === "function") {
+      const m = ctx.getTransform();
+      if (m && Number.isFinite(m.a) && m.a > 0) {
+        dpr = Math.round(m.a * 1000) / 1000;
+      }
+    } else if (typeof window !== "undefined") {
+      dpr = Math.min(window.devicePixelRatio || 1, 3);
+    }
+
+    const zoom = view && Number.isFinite(view.zoom) ? view.zoom : 1;
+    const ox = view && Number.isFinite(view.offsetX) ? clampOffset(view.offsetX) : 0;
+    const oy = view && Number.isFinite(view.offsetY) ? clampOffset(view.offsetY) : 0;
+    const key = `${width}|${height}|${dpr}|${themeColors.isLight ? 1 : 0}|${themeColors.grid || ""}|${zoom}|${ox}|${oy}|${shouldShowTicks ? 1 : 0}|${isPiX ? 1 : 0}|${isPiY ? 1 : 0}`;
+
+    if (!gridCacheCanvas) {
+      gridCacheCanvas = document.createElement("canvas");
+      gridCacheCtx = gridCacheCanvas.getContext("2d");
+    }
+    if (gridCacheCtx) {
+      if (gridCacheKey !== key) {
+        const physW = Math.max(1, Math.round(width * dpr));
+        const physH = Math.max(1, Math.round(height * dpr));
+        if (gridCacheCanvas.width !== physW || gridCacheCanvas.height !== physH) {
+          gridCacheCanvas.width = physW;
+          gridCacheCanvas.height = physH;
+        }
+        gridCacheCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        gridCacheCtx.clearRect(0, 0, width, height);
+        drawCoordinateGridDirect(gridCacheCtx, width, height, view, shouldShowTicks, isPiX, isPiY, themeColors);
+        gridCacheKey = key;
+      }
+      ctx.drawImage(gridCacheCanvas, 0, 0, width, height);
+      return;
+    }
+    drawCoordinateGridDirect(ctx, width, height, view, shouldShowTicks, isPiX, isPiY, themeColors);
   }
 
   function renderAsymptotes(ctx, width, height, view, asymptotes) {
@@ -295,8 +359,7 @@
     const str = String(text || "");
     const bFont = baseFont || DEFAULT_BADGE_BASE_FONT;
     if (!str.includes("φ")) {
-      ctx.font = bFont;
-      return ctx.measureText(str).width;
+      return measureTextCached(ctx, bFont, str);
     }
     const pFont = phiFont || DEFAULT_BADGE_PHI_FONT;
     let totalW = 0;
@@ -304,8 +367,7 @@
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
       if (!part) continue;
-      ctx.font = part === "φ" ? pFont : bFont;
-      totalW += ctx.measureText(part).width;
+      totalW += measureTextCached(ctx, part === "φ" ? pFont : bFont, part);
     }
     ctx.font = bFont;
     return totalW;
@@ -492,11 +554,19 @@
     const textW = measureTokenBadge(ctx, tokens, baseFont, fracFont);
     const boxW = Math.ceil(textW + padX * 2);
 
-    const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
+    const placer = opts && opts.fixedRelative ? placeFixedLabelBox : placeNonOverlappingLabelBox;
+    const placed = placer(width, height, px, py, boxW, boxH, {
       align: (opts && opts.align) || "center",
       valign: (opts && opts.valign) || "above",
       anchorRadius: (opts && opts.anchorRadius) || 5,
-      skipRegisterLabel: Boolean(opts && opts.skipRegisterLabel)
+      skipRegisterLabel: Boolean(opts && opts.skipRegisterLabel),
+      gap: opts && opts.gap,
+      offsetX: opts && opts.offsetX,
+      offsetY: opts && opts.offsetY,
+      radialUx: opts && opts.radialUx,
+      radialUy: opts && opts.radialUy,
+      pinAlign: opts && opts.pinAlign,
+      pinValign: opts && opts.pinValign
     });
 
     if (opts && opts.drawLeader && placed.leaderGap > ((opts && opts.anchorRadius) || 5) + 14) {
@@ -553,8 +623,7 @@
     detailDefaultMap = defaultsMap && typeof defaultsMap === "object" ? defaultsMap : {};
   }
 
-  function isDetailVisible(detailId, fallbackDefault) {
-    if (!annotationVisibility.showLabels) return false;
+  function isDetailChecked(detailId, fallbackDefault) {
     if (detailId && Object.prototype.hasOwnProperty.call(detailVisibilityMap, detailId)) {
       return Boolean(detailVisibilityMap[detailId]);
     }
@@ -562,6 +631,11 @@
       return Boolean(detailDefaultMap[detailId]);
     }
     return fallbackDefault !== false;
+  }
+
+  function isDetailVisible(detailId, fallbackDefault) {
+    if (!annotationVisibility.showLabels) return false;
+    return isDetailChecked(detailId, fallbackDefault);
   }
 
   function setPointHitTargetsMap(mapObj) {
@@ -623,6 +697,62 @@
     else ly = py - boxH - gap;
 
     return { lx, ly };
+  }
+
+  function placeFixedLabelBox(width, height, px, py, boxW, boxH, options) {
+    const opts = options || {};
+    const anchorR = (opts.anchorRadius !== undefined ? opts.anchorRadius : 6) + 3;
+    const margin = anchorR + (opts.gap !== undefined ? opts.gap : 6);
+    const minX = 6;
+    const maxX = Math.max(6, width - boxW - 6);
+    const minY = 6;
+    const maxY = Math.max(6, height - boxH - 6);
+
+    let rawLx;
+    let rawLy;
+    if (Number.isFinite(opts.offsetX) || Number.isFinite(opts.offsetY)) {
+      rawLx = px + (opts.offsetX || 0) - boxW * 0.5;
+      rawLy = py + (opts.offsetY || 0) - boxH * 0.5;
+    } else if (Number.isFinite(opts.radialUx) && Number.isFinite(opts.radialUy)) {
+      let dcx;
+      let dcy;
+      if (opts.pinAlign === "left") dcx = -(boxW * 0.5 + margin);
+      else if (opts.pinAlign === "right") dcx = boxW * 0.5 + margin;
+      else if (opts.pinAlign === "center") dcx = 0;
+      else dcx = opts.radialUx * (boxW * 0.5 + margin);
+
+      if (opts.pinValign === "below") dcy = boxH * 0.5 + margin;
+      else if (opts.pinValign === "above") dcy = -(boxH * 0.5 + margin);
+      else if (opts.pinValign === "middle") dcy = 0;
+      else dcy = opts.radialUy * (boxH * 0.5 + margin);
+
+      rawLx = px + dcx - boxW * 0.5;
+      rawLy = py + dcy - boxH * 0.5;
+    } else {
+      const pos = computeSlotPos(px, py, boxW, boxH, opts.align || "right", opts.valign || "above", margin);
+      rawLx = pos.lx;
+      rawLy = pos.ly;
+    }
+
+    const lx = Math.max(minX, Math.min(maxX, rawLx));
+    const ly = Math.max(minY, Math.min(maxY, rawLy));
+    if (!opts.skipRegisterLabel) {
+      placedLabelBoxes.push({
+        x: lx,
+        y: ly,
+        w: boxW,
+        h: boxH
+      });
+    }
+    const nearestX = Math.max(lx, Math.min(px, lx + boxW));
+    const nearestY = Math.max(ly, Math.min(py, ly + boxH));
+    return {
+      lx,
+      ly,
+      nearestX,
+      nearestY,
+      leaderGap: Math.hypot(nearestX - px, nearestY - py)
+    };
   }
 
   function placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, options) {
@@ -797,7 +927,8 @@
     const boxH = isStacked ? 36 : 25;
 
     const hideLabelPill = Boolean(opts.hideLabel) || !annotationVisibility.showLabels;
-    const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
+    registerAnchorCircle(px, py, radius + 4);
+    const placed = placeFixedLabelBox(width, height, px, py, boxW, boxH, {
       align: "right",
       valign: "above",
       anchorRadius: radius + 2.5,
@@ -1411,11 +1542,10 @@
     const boxW = Math.ceil(textWidth + padX * 2);
     const boxH = isStacked ? 36 : 25;
 
-    const placed = placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
-      align: "right",
-      valign: "above",
-      anchorRadius: opts.anchorRadius || 10,
-      skipRegisterLabel: Boolean(opts.hideLabel)
+    const placed = placeFixedLabelBox(width, height, px, py, boxW, boxH, {
+      align: opts.align || "right",
+      valign: opts.valign || "above",
+      anchorRadius: opts.anchorRadius || 10
     });
     const lx = placed.lx;
     const ly = placed.ly;
@@ -1483,11 +1613,19 @@
     const boxW = Math.max(18, Math.ceil(textW + padX * 2));
     const boxH = isVector ? 22 : 20;
 
-    const placed = placeNonOverlappingLabelBox(width, height, opts.px, opts.py, boxW, boxH, {
+    const placer = opts.fixedRelative ? placeFixedLabelBox : placeNonOverlappingLabelBox;
+    const placed = placer(width, height, opts.px, opts.py, boxW, boxH, {
       align: opts.align || "right",
       valign: opts.valign || "above",
       anchorRadius: opts.anchorRadius !== undefined ? opts.anchorRadius : 7,
-      skipRegisterLabel: Boolean(opts.skipRegisterLabel)
+      skipRegisterLabel: Boolean(opts.skipRegisterLabel),
+      gap: opts.gap,
+      offsetX: opts.offsetX,
+      offsetY: opts.offsetY,
+      radialUx: opts.radialUx,
+      radialUy: opts.radialUy,
+      pinAlign: opts.pinAlign,
+      pinValign: opts.pinValign
     });
 
     const midY = placed.ly + boxH / 2;
@@ -1646,6 +1784,23 @@
     }
   }
 
+  const curveAnchorCache = new Map();
+
+  function serializeAnchorParams(params) {
+    if (!params || typeof params !== "object") return "";
+    const keys = Object.keys(params);
+    let out = "";
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (k.charCodeAt(0) === 95 || k === "plotColor") continue;
+      const v = params[k];
+      if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") {
+        out += `${k}=${v};`;
+      }
+    }
+    return out;
+  }
+
   function findCurveSignAnchor(topic, params, width, height, view, options) {
     if (!topic || typeof topic.evaluateAtX !== "function" || width <= 0 || height <= 0) {
       return null;
@@ -1660,6 +1815,15 @@
     const hasTracker = Number.isFinite(opts.trackerX);
     const trackerPx = hasTracker ? cx + opts.trackerX * scale : NaN;
     const trackerPy = Number.isFinite(opts.trackerY) ? cy - opts.trackerY * scale : NaN;
+
+    const lastLabel = placedLabelBoxes.length > 0 ? placedLabelBoxes[placedLabelBoxes.length - 1] : null;
+    const lastAnc = placedAnchorCircles.length > 0 ? placedAnchorCircles[placedAnchorCircles.length - 1] : null;
+    const hudLen = hudAvoidRects.length;
+    const hudLast = hudLen > 0 ? hudAvoidRects[hudLen - 1] : null;
+    const cacheKey = `${topic.id || ""}|${tabIdx}|${width}x${height}|${scale}|${cx}|${cy}|${hasTracker ? `${opts.trackerX}:${opts.trackerY}` : "n"}|L${placedLabelBoxes.length}:${lastLabel ? `${Math.round(lastLabel.x)},${Math.round(lastLabel.y)}` : ""}|A${placedAnchorCircles.length}:${lastAnc ? `${Math.round(lastAnc.px)},${Math.round(lastAnc.py)}` : ""}|H${hudLen}:${hudLast ? `${Math.round(hudLast.w)},${Math.round(hudLast.h)}` : ""}|${serializeAnchorParams(params)}`;
+    if (curveAnchorCache.has(cacheKey)) {
+      return curveAnchorCache.get(cacheKey);
+    }
 
     const steps = 72;
     let best = null;
@@ -1678,9 +1842,11 @@
       let continuousNeighbors = 0;
       const xPrev = x - dxWorld;
       const xNext = x + dxWorld;
+      let yPrevVal = NaN;
       if (isValidCurveX(topic, xPrev, params) && sameContinuousBranch(topic, params, xPrev, x)) {
         const yPrev = topic.evaluateAtX(xPrev, params);
         if (Number.isFinite(yPrev)) {
+          yPrevVal = yPrev;
           slope = (y - yPrev) / dxWorld;
           continuousNeighbors++;
         }
@@ -1689,7 +1855,7 @@
         const yNext = topic.evaluateAtX(xNext, params);
         if (Number.isFinite(yNext)) {
           slope = continuousNeighbors > 0
-            ? (yNext - topic.evaluateAtX(xPrev, params)) / (2 * dxWorld)
+            ? (yNext - yPrevVal) / (2 * dxWorld)
             : (yNext - y) / dxWorld;
           continuousNeighbors++;
         }
@@ -1746,7 +1912,143 @@
       }
     }
 
+    if (curveAnchorCache.size >= 32) {
+      const oldest = curveAnchorCache.keys().next().value;
+      if (oldest !== undefined) curveAnchorCache.delete(oldest);
+    }
+    curveAnchorCache.set(cacheKey, best);
     return best;
+  }
+
+  function drawVectorArrow(ctx, x1, y1, x2, y2, color, headSize, minLenPx) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const minLen = minLenPx !== undefined ? minLenPx : 3;
+    if (!Number.isFinite(len) || len < minLen) return false;
+    const ux = dx / len;
+    const uy = dy / len;
+    const hs = Math.min(headSize || 9, len * 0.45);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - ux * hs * 0.55, y2 - uy * hs * 0.55);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - ux * hs - uy * hs * 0.48, y2 - uy * hs + ux * hs * 0.48);
+    ctx.lineTo(x2 - ux * hs + uy * hs * 0.48, y2 - uy * hs - ux * hs * 0.48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    return true;
+  }
+
+  function computePhysicsVectorLengthPx(mag, options) {
+    if (!Number.isFinite(mag)) return 0;
+    const opts = options || {};
+    const absMag = Math.abs(mag);
+    const minMag = opts.minMag !== undefined ? opts.minMag : 1e-4;
+    if (absMag <= minMag) return 0;
+
+    const zoom = opts.view && Number.isFinite(opts.view.zoom)
+      ? Math.max(0.05, opts.view.zoom)
+      : (Number.isFinite(opts.zoom) ? Math.max(0.05, opts.zoom) : 1);
+    const baseScale = Number.isFinite(opts.baseScale) ? opts.baseScale : 10;
+    const refZoom = Number.isFinite(opts.refZoom) && opts.refZoom > 0 ? opts.refZoom : 1;
+
+    let len = absMag * baseScale * zoom;
+    const minPx = opts.minPx !== undefined ? opts.minPx : 12;
+    const baseMaxPx = opts.maxPx !== undefined ? opts.maxPx : 190;
+    const zoomGrow = Math.max(1, Math.min(3.5, zoom / refZoom));
+    const maxPx = baseMaxPx * zoomGrow;
+
+    if (len < minPx) {
+      const t = Math.max(0, Math.min(1, len / minPx));
+      len = Math.max(6, minPx * (0.55 + 0.45 * t));
+    }
+    const knee = maxPx * 0.72;
+    if (len > knee) {
+      const excess = len - knee;
+      const room = maxPx - knee;
+      len = knee + (room * excess) / (room + excess);
+    }
+    return len;
+  }
+
+  function formatVectorValue(val, decimals) {
+    const dec = decimals !== undefined ? decimals : 2;
+    const eps = Math.pow(10, -dec) * 0.5;
+    const clean = Math.abs(val) < eps ? 0 : val;
+    if (window.formatLabFixed) {
+      return window.formatLabFixed(clean, dec);
+    }
+    return Number(clean).toFixed(dec);
+  }
+
+  function renderSimulationVectorBadge(ctx, width, height, opts) {
+    if (!opts || !opts.symbol) return;
+    const x1 = opts.x1;
+    const y1 = opts.y1;
+    const x2 = opts.x2;
+    const y2 = opts.y2;
+    if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return;
+    if (x1 < -30 || x1 > width + 30 || y1 < -30 || y1 > height + 30) return;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const minArrowPx = opts.minArrowPx !== undefined ? opts.minArrowPx : 3;
+    if (len < minArrowPx) return;
+
+    const ux = dx / len;
+    const uy = dy / len;
+    const color = opts.color || getDefaultPlotColor();
+    const symbol = String(opts.symbol);
+
+    // Keep anchor on/near visible arrow tip even when arrow extends past canvas border
+    let ax = x2 + ux * 4;
+    let ay = y2 + uy * 4;
+    const padEdge = 16;
+    if (ax < padEdge || ax > width - padEdge || ay < padEdge || ay > height - padEdge) {
+      let tMax = 1;
+      if (Math.abs(dx) > 1e-6) {
+        if (dx > 0) tMax = Math.min(tMax, (width - padEdge - x1) / dx);
+        else tMax = Math.min(tMax, (padEdge - x1) / dx);
+      }
+      if (Math.abs(dy) > 1e-6) {
+        if (dy > 0) tMax = Math.min(tMax, (height - padEdge - y1) / dy);
+        else tMax = Math.min(tMax, (padEdge - y1) / dy);
+      }
+      const clampedT = Math.max(0.25, Math.min(1, tMax));
+      ax = x1 + dx * clampedT;
+      ay = y1 + dy * clampedT;
+    }
+
+    const align = opts.align || (ux >= 0 ? "right" : "left");
+    const valign = opts.valign || (uy >= 0 ? "below" : "above");
+
+    renderGraphNameSign(ctx, width, height, {
+      px: ax,
+      py: ay,
+      text: symbol,
+      color,
+      isVector: true,
+      isActive: opts.isActive !== false,
+      fixedRelative: true,
+      align,
+      valign,
+      anchorRadius: 2,
+      gap: 2,
+      radialUx: ux,
+      radialUy: uy,
+      pinAlign: opts.align,
+      pinValign: opts.valign
+    });
   }
 
   window.getCoordinateMetrics = getCoordinateMetrics;
@@ -1784,7 +2086,12 @@
     setAnnotationVisibility,
     getAnnotationVisibility,
     setDetailVisibility,
+    isDetailChecked,
     isDetailVisible,
+    drawVectorArrow,
+    computePhysicsVectorLengthPx,
+    renderSimulationVectorBadge,
+    placeFixedLabelBox,
     placeNonOverlappingLabelBox,
     getPlacedLabels: () => placedLabelBoxes.slice(),
     getWavePixelStep,

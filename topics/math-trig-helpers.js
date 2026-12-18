@@ -362,11 +362,11 @@
     const view = options && options.view;
     const { scale, cx, cy } = canvasMod.getCoordinateMetrics(width, height, view);
     const tc = window.getLabThemeColors ? window.getLabThemeColors() : {};
-    const distColors = window.pickLabDistinctColors
-      ? window.pickLabDistinctColors(plotColor, 2)
-      : [tc.accent || plotColor, tc.accentPoint || plotColor];
+    const distColors = window.pickLabDetailColors
+      ? window.pickLabDetailColors(plotColor, 2)
+      : [tc.detailPrimary || tc.accentPoint || plotColor, tc.detailSecondary || tc.accent || plotColor];
     const ampColor = distColors[0];
-    const perColor = distColors[1] || tc.accentPoint || plotColor;
+    const perColor = distColors[1] || tc.detailSecondary || tc.accent || plotColor;
 
     const omega = getOmega(p);
     const hasOmega = Math.abs(omega) >= 1e-6;
@@ -435,30 +435,33 @@
         const x2 = x1 + period;
         const p1x = cx + x1 * scale;
         const p2x = cx + x2 * scale;
-        const yBarPy = cy - (p.c + amp) * scale - 18;
+        const yCenterPy = cy - p.c * scale;
+        const yBarPy = cy;
 
         ctx.save();
         ctx.strokeStyle = perColor;
-        ctx.globalAlpha = 0.4;
-        ctx.lineWidth = 1.1;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(p1x, cy - p.c * scale);
-        ctx.lineTo(p1x, yBarPy);
-        ctx.moveTo(p2x, cy - p.c * scale);
-        ctx.lineTo(p2x, yBarPy);
-        ctx.stroke();
+        if (Math.abs(yCenterPy - yBarPy) > 2) {
+          ctx.globalAlpha = 0.4;
+          ctx.lineWidth = 1.1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(p1x, yCenterPy);
+          ctx.lineTo(p1x, yBarPy);
+          ctx.moveTo(p2x, yCenterPy);
+          ctx.lineTo(p2x, yBarPy);
+          ctx.stroke();
+        }
 
         ctx.setLineDash([]);
-        ctx.globalAlpha = 0.92;
-        ctx.lineWidth = 2.2;
+        ctx.globalAlpha = 0.95;
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(p1x, yBarPy);
         ctx.lineTo(p2x, yBarPy);
-        ctx.moveTo(p1x, yBarPy - 4.5);
-        ctx.lineTo(p1x, yBarPy + 4.5);
-        ctx.moveTo(p2x, yBarPy - 4.5);
-        ctx.lineTo(p2x, yBarPy + 4.5);
+        ctx.moveTo(p1x, yBarPy - 5);
+        ctx.lineTo(p1x, yBarPy + 5);
+        ctx.moveTo(p2x, yBarPy - 5);
+        ctx.lineTo(p2x, yBarPy + 5);
         ctx.stroke();
         ctx.restore();
 
@@ -466,7 +469,7 @@
           canvasMod.drawTokenBadge(ctx, width, height, (p1x + p2x) / 2, yBarPy, ["T = ", fix(period, 2)], perColor, {
             align: "center",
             valign: "above",
-            anchorRadius: 4
+            anchorRadius: 6
           });
         }
       }
@@ -496,30 +499,33 @@
         const x2 = x1 + period;
         const p1x = cx + x1 * scale;
         const p2x = cx + x2 * scale;
-        const yBarPy = cy - p.c * scale - 44;
+        const yCenterPy = cy - p.c * scale;
+        const yBarPy = cy;
 
         ctx.save();
         ctx.strokeStyle = perColor;
-        ctx.globalAlpha = 0.4;
-        ctx.lineWidth = 1.1;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(p1x, cy - p.c * scale);
-        ctx.lineTo(p1x, yBarPy);
-        ctx.moveTo(p2x, cy - p.c * scale);
-        ctx.lineTo(p2x, yBarPy);
-        ctx.stroke();
+        if (Math.abs(yCenterPy - yBarPy) > 2) {
+          ctx.globalAlpha = 0.4;
+          ctx.lineWidth = 1.1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(p1x, yCenterPy);
+          ctx.lineTo(p1x, yBarPy);
+          ctx.moveTo(p2x, yCenterPy);
+          ctx.lineTo(p2x, yBarPy);
+          ctx.stroke();
+        }
 
         ctx.setLineDash([]);
-        ctx.globalAlpha = 0.92;
-        ctx.lineWidth = 2.2;
+        ctx.globalAlpha = 0.95;
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(p1x, yBarPy);
         ctx.lineTo(p2x, yBarPy);
-        ctx.moveTo(p1x, yBarPy - 4.5);
-        ctx.lineTo(p1x, yBarPy + 4.5);
-        ctx.moveTo(p2x, yBarPy - 4.5);
-        ctx.lineTo(p2x, yBarPy + 4.5);
+        ctx.moveTo(p1x, yBarPy - 5);
+        ctx.lineTo(p1x, yBarPy + 5);
+        ctx.moveTo(p2x, yBarPy - 5);
+        ctx.lineTo(p2x, yBarPy + 5);
         ctx.stroke();
         ctx.restore();
 
@@ -527,7 +533,7 @@
           canvasMod.drawTokenBadge(ctx, width, height, (p1x + p2x) / 2, yBarPy, ["T = ", fix(period, 2)], perColor, {
             align: "center",
             valign: "above",
-            anchorRadius: 4
+            anchorRadius: 6
           });
         }
       }

@@ -136,6 +136,14 @@
     categoryKey: "algebra",
     category: "Mathematics • Algebra",
     title: "Linear Function",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[0];
+    },
+    getDefaultColor(context) {
+      const presets = window.getLabThemeColors().presetPlots;
+      const isEquation = Boolean(context && context.formulaStyle === "equation");
+      return isEquation ? (presets[1] || presets[0]) : presets[0];
+    },
     genericFormula: String.raw`f(x) = mx + b`,
     description: "Adjust slope m = tan(φ), angle φ, and y-intercept b to explore f(x) = mx + b, rate of change, intercepts, and monotonicity.",
     animated: false,
@@ -494,7 +502,10 @@
       const isActive = !options || options.isActive !== false;
       const isHovered = Boolean(options && options.isHovered);
       const isDragging = Boolean(options && options.isDragging);
-      const plotColor = (p && p.plotColor) || this.defaultColor;
+      const fallbackDefault = typeof this.getDefaultColor === "function"
+        ? this.getDefaultColor(p && p._allowVertical ? { formulaStyle: "equation" } : null)
+        : this.defaultColor;
+      const plotColor = (p && p.plotColor) || fallbackDefault;
       const canvasEngine = window.LabCore && window.LabCore.canvas;
       const vis = canvasEngine && typeof canvasEngine.getAnnotationVisibility === "function"
         ? canvasEngine.getAnnotationVisibility()
@@ -632,9 +643,9 @@
         const p1x = cx + (ax + 1) * scale;
         const p1y = p0y;
         const p2y = cy - (ay + p.m) * scale;
-        const slopeColor = window.pickLabDistinctColors
-          ? window.pickLabDistinctColors(plotColor, 1)[0]
-          : (tc.accent || plotColor);
+        const slopeColor = window.pickLabDetailColors
+          ? window.pickLabDetailColors(plotColor, 1)[0]
+          : (tc.detailPrimary || tc.accentPoint || plotColor);
         ctx.save();
         ctx.strokeStyle = slopeColor;
         ctx.globalAlpha = 0.85;

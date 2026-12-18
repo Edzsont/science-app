@@ -6,6 +6,9 @@
     categoryKey: "trigonometry",
     category: "Mathematics • Trigonometry",
     title: "Arctangent (arctan)",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[6];
+    },
     description: "Explore f(x) = A·arctan(ωx + φ) + c (or 2πfx + φ) with bounded range and horizontal asymptotes.",
     animated: false,
     axisUnits: { y: "pi" },

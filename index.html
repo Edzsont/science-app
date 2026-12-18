@@ -10,8 +10,6 @@
   <!-- KaTeX for crisp math rendering -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <!-- Math.js for the scientific calculator & expression parsing -->
-  <script src="https://cdn.jsdelivr.net/npm/mathjs@13.0.3/lib/browser/math.min.js"></script>
   <!-- Global Topic Registry -->
   <script>
     (function () {
@@ -119,9 +117,13 @@
 
         <div class="canvas-wrapper">
           <canvas id="labCanvas"></canvas>
+          <div id="multiCanvasGrid" class="multi-canvas-grid" hidden></div>
           <div class="canvas-hud-top">
             <div id="canvasOverlayReadout" class="overlay-readout"></div>
-            <div id="canvasFormulaOverlay" class="canvas-formula-overlay" aria-live="polite"></div>
+            <div class="canvas-hud-right">
+              <div id="canvasFormulaOverlay" class="canvas-formula-overlay" aria-live="polite"></div>
+              <div id="canvasLiveCoordsOverlay" class="canvas-live-coords-overlay" aria-live="polite" hidden></div>
+            </div>
           </div>
           <div id="canvasGizmoControls" class="canvas-gizmo-controls" style="display: none;">
             <button id="gizmoToggleBtn" type="button" class="gizmo-toggle-btn active" aria-pressed="true"
@@ -304,43 +306,47 @@
   </div>
 
   <!-- Localization Engine & Dictionaries -->
-  <script src="i18n.js"></script>
-  <script src="locales/en.js"></script>
-  <script src="locales/hu.js"></script>
+  <script defer src="i18n.js"></script>
+  <script defer src="locales/en.js"></script>
+  <script defer src="locales/hu.js"></script>
 
   <!-- Core Modules -->
-  <script src="core/lab-utils.js"></script>
-  <script src="core/canvas-engine.js"></script>
-  <script src="core/gizmo-engine.js"></script>
-  <script src="core/point-editor.js"></script>
-  <script src="core/calc-drawer.js"></script>
+  <script defer src="core/lab-utils.js"></script>
+  <script defer src="core/canvas-engine.js"></script>
+  <script defer src="core/gizmo-engine.js"></script>
+  <script defer src="core/point-editor.js"></script>
+  <script defer src="core/calc-drawer.js"></script>
 
   <!-- Load Topics (Add new topic scripts here!) -->
-  <script src="topics/math-functions-linear.js"></script>
-  <script src="topics/math-functions-quadratic.js"></script>
-  <script src="topics/math-functions-sqrt.js"></script>
-  <script src="topics/math-functions-polynomial.js"></script>
-  <script src="topics/math-functions-reciprocal.js"></script>
-  <script src="topics/math-functions-exponential.js"></script>
-  <script src="topics/math-functions-logarithmic.js"></script>
-  <script src="topics/math-geometry-circle.js"></script>
-  <script src="topics/math-geometry-ellipse.js"></script>
-  <script src="topics/math-geometry-parabola.js"></script>
-  <script src="topics/math-geometry-hyperbola.js"></script>
-  <script src="topics/math-geometry-vector.js"></script>
-  <script src="topics/math-trig-helpers.js"></script>
-  <script src="topics/math-trig-unit-circle.js"></script>
-  <script src="topics/math-trig-sin.js"></script>
-  <script src="topics/math-trig-cos.js"></script>
-  <script src="topics/math-trig-tan.js"></script>
-  <script src="topics/math-trig-arcsin.js"></script>
-  <script src="topics/math-trig-arccos.js"></script>
-  <script src="topics/math-trig-arctan.js"></script>
-  <script src="topics/physics-projectile.js"></script>
-  <script src="topics/physics-lorentz.js"></script>
+  <script defer src="topics/math-functions-linear.js"></script>
+  <script defer src="topics/math-functions-quadratic.js"></script>
+  <script defer src="topics/math-functions-sqrt.js"></script>
+  <script defer src="topics/math-functions-polynomial.js"></script>
+  <script defer src="topics/math-functions-reciprocal.js"></script>
+  <script defer src="topics/math-functions-exponential.js"></script>
+  <script defer src="topics/math-functions-logarithmic.js"></script>
+  <script defer src="topics/math-geometry-circle.js"></script>
+  <script defer src="topics/math-geometry-ellipse.js"></script>
+  <script defer src="topics/math-geometry-parabola.js"></script>
+  <script defer src="topics/math-geometry-hyperbola.js"></script>
+  <script defer src="topics/math-geometry-vector.js"></script>
+  <script defer src="topics/math-trig-helpers.js"></script>
+  <script defer src="topics/math-trig-unit-circle.js"></script>
+  <script defer src="topics/math-trig-sin.js"></script>
+  <script defer src="topics/math-trig-cos.js"></script>
+  <script defer src="topics/math-trig-tan.js"></script>
+  <script defer src="topics/math-trig-arcsin.js"></script>
+  <script defer src="topics/math-trig-arccos.js"></script>
+  <script defer src="topics/math-trig-arctan.js"></script>
+  <script defer src="topics/physics-projectile.js"></script>
+  <script defer src="topics/physics-rectilinear.js"></script>
+  <script defer src="topics/physics-lorentz.js"></script>
+  <script defer src="topics/physics-pendulum.js"></script>
+  <script defer src="topics/physics-spring.js"></script>
+  <script defer src="topics/physics-orbit.js"></script>
 
   <!-- Core App Engine -->
-  <script src="app.js"></script>
+  <script defer src="app.js"></script>
 </body>
 
 </html>

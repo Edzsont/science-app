@@ -29,7 +29,13 @@
     const y = clampedT >= k.tFlight
       ? 0
       : Math.max(0, k.y0 + k.vy * clampedT - 0.5 * k.g * clampedT * clampedT);
-    return { t: clampedT, x, y };
+    const vx = k.vx;
+    const vy = k.vy - k.g * clampedT;
+    const v = Math.hypot(vx, vy);
+    const ax = 0;
+    const ay = -k.g;
+    const a = k.g;
+    return { t: clampedT, x, y, vx, vy, v, ax, ay, a };
   }
 
   function buildTrailUpToTime(k, t) {
@@ -59,7 +65,7 @@
     category: "Physics • Kinematics",
     title: "Projectile Motion in Gravity",
     get defaultColor() {
-      return window.getLabThemeColors().presetPlots[3];
+      return window.getLabThemeColors().presetPlots[6];
     },
     description: "Launch a projectile from (x₀; y₀) under uniform downward gravity and observe its parabolic trajectory, range, and peak height.",
     animated: true,
@@ -499,18 +505,63 @@
         String.raw`y(t) = ${yExpr}`
       ].join("\n");
     },
-    getLiveDetailItems(p) {
+    getLiveDetailItems(p, state) {
       const k = computeKinematics(p || {});
-      const fix2 = (n) => (window.formatLabFixed ? window.formatLabFixed(n, 2) : Number(n).toFixed(2));
+      const pt = evalAtTime(k, state ? state.t : 0);
+      const fix2 = (n) => {
+        const clean = Math.abs(n) < 0.005 ? 0 : n;
+        return window.formatLabFixed ? window.formatLabFixed(clean, 2) : Number(clean).toFixed(2);
+      };
       return [
         { id: "startPos", plottable: true, defaultVisible: true, html: window.t("physics.startSummary", { x: window.formatLabFixed(k.x0, 1), y: window.formatLabFixed(k.y0, 1) }) },
         { id: "maxHeight", plottable: true, defaultVisible: true, html: window.t("physics.maxHeight", { val: fix2(k.maxH) }) },
         { id: "totalRange", plottable: true, defaultVisible: true, html: window.t("physics.totalRange", { val: fix2(k.dxTotal) }) },
-        { id: "flightTime", plottable: true, defaultVisible: true, html: window.t("physics.flightTime", { val: fix2(k.tFlight) }) }
+        { id: "flightTime", plottable: true, defaultVisible: true, html: window.t("physics.flightTime", { val: fix2(k.tFlight) }) },
+        { id: "velocityVec", plottable: true, defaultVisible: true, html: window.t("physics.projectileVelocitySummary", { v: fix2(pt.v), vx: fix2(pt.vx), vy: fix2(pt.vy) }) },
+        { id: "accelVec", plottable: true, defaultVisible: true, html: window.t("physics.projectileAccelSummary", { a: fix2(pt.a), g: fix2(k.g) }) }
       ];
     },
-    getLiveValuesHTML(p) {
-      return this.getLiveDetailItems(p).map(item => item.html).join("<br>");
+    getLiveValuesHTML(p, state) {
+      return this.getLiveDetailItems(p, state).map(item => item.html).join("<br>");
+    },
+    getLiveCanvasLegendItems(p, state, options) {
+      const canvasEngine = window.LabCore && window.LabCore.canvas;
+      const k = computeKinematics(p || {});
+      const pt = evalAtTime(k, state ? state.t : 0);
+      const themeColors = window.getLabThemeColors();
+      const previewParams = (options && options.previewParams) || p;
+      const plotColor = (previewParams && previewParams.plotColor) || (p && p.plotColor) || this.defaultColor;
+      const fix2 = (n) => {
+        const clean = Math.abs(n) < 0.005 ? 0 : n;
+        return window.formatLabFixed ? window.formatLabFixed(clean, 2) : Number(clean).toFixed(2);
+      };
+      const isVecVis = (id, def) => (
+        canvasEngine && typeof canvasEngine.isDetailChecked === "function"
+          ? canvasEngine.isDetailChecked(id, def)
+          : def !== false
+      );
+      const items = [
+        { id: "pos", color: plotColor, symbol: "P", isVector: false, text: `(${fix2(pt.x)} m; ${fix2(pt.y)} m)` }
+      ];
+      if (isVecVis("velocityVec", true)) {
+        items.push({
+          id: "vel",
+          color: themeColors.accentPoint,
+          symbol: "v",
+          isVector: true,
+          text: `= ${fix2(pt.v)} m/s (${fix2(pt.vx)}; ${fix2(pt.vy)})`
+        });
+      }
+      if (isVecVis("accelVec", true)) {
+        items.push({
+          id: "acc",
+          color: themeColors.accent,
+          symbol: "a",
+          isVector: true,
+          text: `= ${fix2(pt.a)} m/s² (${fix2(pt.ax)}; ${fix2(pt.ay)})`
+        });
+      }
+      return items;
     },
     step(dt, p, state) {
       const k = computeKinematics(p || {});
@@ -551,8 +602,6 @@
       const isActive = !options || options.isActive !== false;
       const drawGround = !options || options.drawGround !== false;
       const showMarkers = options && options.showMarkers !== undefined ? options.showMarkers : isActive;
-      const showObjectLabel = options && options.showObjectLabel !== undefined ? options.showObjectLabel : isActive;
-      const hideObjectLabel = Boolean(options && options.hideObjectLabel);
       const emphasized = Boolean(options && (options.isHovered || options.isDragging));
 
       // Highlight ground axis at y = 0
@@ -613,6 +662,13 @@
         if (!showMarkers) return false;
         if (typeof canvasEngine.isDetailVisible === "function") {
           return canvasEngine.isDetailVisible(id, def);
+        }
+        return def !== false;
+      };
+      const isVectorVis = (id, def) => {
+        if (!showMarkers) return false;
+        if (typeof canvasEngine.isDetailChecked === "function") {
+          return canvasEngine.isDetailChecked(id, def);
         }
         return def !== false;
       };
@@ -701,11 +757,36 @@
         ctx.restore();
       }
 
-      // Projectile Ball
+      // Instantaneous Velocity & Acceleration Vectors + Projectile Ball
       const ptNow = evalAtTime(k, state ? state.t : 0);
       const bx = cx + ptNow.x * scale;
       const by = cy - ptNow.y * scale;
       const ballRadius = !isActive ? 6 : emphasized ? 8.8 : 7.5;
+
+      const showAccelVec = isVectorVis("accelVec", true) && k.g > 1e-6;
+      const showVelVec = isVectorVis("velocityVec", true) && ptNow.v > 1e-4;
+
+      const vecScaleOpts = { view, baseScale: 16, refZoom: 0.3 };
+
+      let aTipX = bx;
+      let aTipY = by;
+      if (showAccelVec) {
+        const aLenPx = canvasEngine.computePhysicsVectorLengthPx(k.g, vecScaleOpts);
+        aTipX = bx;
+        aTipY = by + aLenPx;
+        canvasEngine.drawVectorArrow(ctx, bx, by, aTipX, aTipY, themeColors.accent, 9);
+      }
+
+      let vTipX = bx;
+      let vTipY = by;
+      if (showVelVec) {
+        const vLenPx = canvasEngine.computePhysicsVectorLengthPx(ptNow.v, vecScaleOpts);
+        const vxUnit = ptNow.vx / ptNow.v;
+        const vyUnit = ptNow.vy / ptNow.v;
+        vTipX = bx + vxUnit * vLenPx;
+        vTipY = by - vyUnit * vLenPx;
+        canvasEngine.drawVectorArrow(ctx, bx, by, vTipX, vTipY, themeColors.accentPoint, 9);
+      }
 
       ctx.save();
       ctx.globalAlpha = isActive || emphasized ? 1 : 0.86;
@@ -726,25 +807,11 @@
       }
       ctx.restore();
 
-      // Live Coordinate Badge on Moving Projectile (active tab only)
-      if (showObjectLabel) {
-        const atStart = state && Math.abs(state.t) < 1e-9;
-        canvasEngine.renderMovingObjectLabel(ctx, width, height, {
-          x: ptNow.x,
-          y: ptNow.y,
-          xFraction: atStart && window.getLabParamFraction ? window.getLabParamFraction(p, "x0") : null,
-          yFraction: atStart && window.getLabParamFraction ? window.getLabParamFraction(p, "y0") : null,
-          color: plotColor,
-          view,
-          unit: "m",
-          tabIndex: options && options.tabIndex,
-          hideLabel: hideObjectLabel,
-          isLabelHovered: Boolean(options && options.isLabelHovered),
-          hitRadius: ballRadius + 2.5
-        });
+      if (typeof canvasEngine.registerAnchorCircle === "function") {
+        canvasEngine.registerAnchorCircle(bx, by, ballRadius + 3);
       }
 
-      // Always-visible color-matched trajectory name sign
+      // Always-visible color-matched trajectory name sign (anchored stably on curve before moving badges)
       if (options && options.graphName && typeof canvasEngine.renderGraphNameSign === "function") {
         const tabIdx = Number.isFinite(options.tabIndex) ? options.tabIndex : 0;
         const fracs = [0.62, 0.36, 0.76, 0.24, 0.5];
@@ -757,7 +824,7 @@
             const ptS = evalAtTime(k, k.tFlight * candFracs[i]);
             const sx = cx + ptS.x * scale;
             const sy = cy - ptS.y * scale;
-            if (sx >= 28 && sx <= width - 28 && sy >= 34 && sy <= height - 28 && Math.hypot(sx - bx, sy - by) >= 34) {
+            if (sx >= 28 && sx <= width - 28 && sy >= 34 && sy <= height - 28) {
               chosen = { sx, sy };
               break;
             }
@@ -780,11 +847,49 @@
         });
       }
 
+      // Always-visible color-matched trajectory name sign (anchored stably on curve before moving badges)
+
+      const tabIdx = options && options.tabIndex;
+      if (showVelVec && typeof canvasEngine.renderSimulationVectorBadge === "function") {
+        canvasEngine.renderSimulationVectorBadge(ctx, width, height, {
+          x1: bx,
+          y1: by,
+          x2: vTipX,
+          y2: vTipY,
+          color: themeColors.accentPoint,
+          symbol: "v",
+          vx: ptNow.vx,
+          vy: ptNow.vy,
+          mag: ptNow.v,
+          unit: "m/s",
+          tabIndex: tabIdx
+        });
+      }
+      if (showAccelVec && typeof canvasEngine.renderSimulationVectorBadge === "function") {
+        canvasEngine.renderSimulationVectorBadge(ctx, width, height, {
+          x1: bx,
+          y1: by,
+          x2: aTipX,
+          y2: aTipY,
+          color: themeColors.accent,
+          symbol: "a",
+          vx: ptNow.ax,
+          vy: ptNow.ay,
+          mag: ptNow.a,
+          unit: "m/s²",
+          tabIndex: tabIdx
+        });
+      }
+
       return window.t("physics.projectileOverlay", {
         t: window.formatLabFixed ? window.formatLabFixed(ptNow.t, 2) : ptNow.t.toFixed(2),
         x: window.formatLabFixed(ptNow.x, 1),
         y: window.formatLabFixed(ptNow.y, 1)
       });
+    },
+    _mathHelpers: {
+      computeKinematics,
+      evalAtTime
     }
   });
 })();

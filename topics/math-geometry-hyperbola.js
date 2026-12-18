@@ -353,9 +353,9 @@
 
       const tc = window.getLabThemeColors ? window.getLabThemeColors() : {};
       const plotColor = (p && p.plotColor) || this.defaultColor || tc.defaultPlot;
-      const distColors = window.pickLabDistinctColors
-        ? window.pickLabDistinctColors(plotColor, 3)
-        : [tc.accent || plotColor, tc.accentPoint || plotColor, tc.asymptote || plotColor];
+      const distColors = window.pickLabDetailColors
+        ? window.pickLabDetailColors(plotColor, 3)
+        : [tc.detailPrimary || tc.accentPoint || plotColor, tc.detailSecondary || tc.accent || plotColor, tc.detailTertiary || tc.asymptote || plotColor];
       const colorA = distColors[0];
       const colorB = distColors[1];
       const colorC = distColors[2];
@@ -693,9 +693,9 @@
       const centerPx = cx + hyp.h * scale;
       const centerPy = cy - hyp.k * scale;
 
-      const distColors = window.pickLabDistinctColors
-        ? window.pickLabDistinctColors(plotColor, 3)
-        : [tc.accent || plotColor, tc.accentPoint || plotColor, tc.asymptote || plotColor];
+      const distColors = window.pickLabDetailColors
+        ? window.pickLabDetailColors(plotColor, 3)
+        : [tc.detailPrimary || tc.accentPoint || plotColor, tc.detailSecondary || tc.accent || plotColor, tc.detailTertiary || tc.asymptote || plotColor];
       const colorA = distColors[0];
       const colorB = distColors[1];
       const colorC = distColors[2];

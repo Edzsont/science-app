@@ -115,6 +115,8 @@ window.LabI18n.registerLocale("hu", {
     algebra: "Matematika · Algebra",
     expLog: "Matematika · Exp. és Log.",
     kinematics: "Fizika · Kinematika",
+    oscillations: "Fizika · Rezgések",
+    astrophysics: "Fizika · Gravitáció és pályák",
     electromagnetism: "Fizika · Elektromágnesesség"
   },
   math: {
@@ -257,9 +259,13 @@ window.LabI18n.registerLocale("hu", {
     maxHeight: "Maximális magasság: {val} m",
     totalRange: "Vízszintes távolság: {val} m",
     flightTime: "Repülési idő: {val} s",
+    projectileVelocitySummary: "Sebesség: |v| = {v} m/s (vₓ = {vx}, vᵧ = {vy})",
+    projectileAccelSummary: "Gyorsulás: |a| = {a} m/s² (aₓ = 0, aᵧ = -{g})",
     projectileOverlay: "t = {t}s | x = {x}m, y = {y}m",
     chargeVal: "Töltés: q = {q} C | m = 1 kg",
     particleSpeed: "Részecske sebessége: |v| = {v} m/s",
+    lorentzVelocitySummary: "Sebesség: |v| = {v} m/s (vₓ = {vx}, vᵧ = {vy})",
+    lorentzAccelSummary: "Gyorsulás: |a| = {a} m/s² (aₓ = {ax}, aᵧ = {ay})",
     cyclotronRadiusSummary: "Ciklotronsugár: r_c = {val} m",
     lorentzOverlay: "Pozíció: ({x}m, {y}m) | B = {B} T, E = {E} N/C",
     startMarker: "Kezdet ({x}; {y})",
@@ -271,7 +277,45 @@ window.LabI18n.registerLocale("hu", {
     maxDispMarker: "d_max = {val} m",
     startSummary: "Kezdőpont: P₀({x}; {y})",
     flightTimeMarker: "t = {val} s",
-    maxDispSummary: "Max. elmozdulás: d_max = {val} m"
+    maxDispSummary: "Max. elmozdulás: d_max = {val} m",
+    pendulumTabLabel: "{n}. inga",
+    pendulumAngleSummary: "Kitérési szög: θ = {deg}° ({rad} rad)",
+    pendulumPeriodSummary: "Periódusidő: T ≈ {T} s | Sebesség: |v| = {v} m/s",
+    pendulumAccelSummary: "Gyorsulás: |a| = {a} m/s² (aₓ = {ax}, aᵧ = {ay})",
+    pendulumOverlay: "t = {t} s | θ = {deg}° | |v| = {v} m/s",
+    energySummary: "E_k = {ek} J | E_p = {ep} J | E_össz = {etot} J",
+    equilibriumRefLabel: "Egyensúlyi tengely (θ = 0°)",
+    springRegimeUndamped: "Állapot: Csillapítatlan harmonikus rezgés",
+    springRegimeUnderdamped: "Állapot: Gyengén csillapított rezgés",
+    springRegimeCritical: "Állapot: Kritikus csillapítás",
+    springRegimeOverdamped: "Állapot: Túlcsillapított lecsengés",
+    springFreqSummary: "ω₀ = {w} rad/s | T₀ = {T} s | ζ = {zeta}",
+    springEquilibriumLabel: "Egyensúlyi egyenes (y = 0 m)",
+    springOverlay: "t = {t} s | y = {y} m | v = {v} m/s",
+    orbitCircular: "Pálya: Körpálya (ε = {e})",
+    orbitElliptical: "Pálya: Kötött ellipszispálya (ε = {e})",
+    orbitParabolic: "Pálya: Parabolikus szökési pálya (ε = {e})",
+    orbitHyperbolic: "Pálya: Hiperbolikus szökési pálya (ε = {e})",
+    orbitSpeedsSummary: "v_kör = {vc} km/s | v_szökési = {ve} km/s",
+    orbitPeriodSummary: "Keringési idő: T = {T} s | Fél nagytengely a = {a} CSE",
+    orbitUnboundSummary: "Nem kötött szökési pálya (nincs véges periódus)",
+    orbitLiveRV: "Távolság: r = {r} CSE | Sebesség: v = {v} km/s",
+    periapsisMarker: "r_p = {val}",
+    apoapsisMarker: "r_a = {val}",
+    orbitOverlay: "r = {r} CSE | v = {v} km/s | ε = {e}",
+    rectilinearTabLabel: "{n}. mozgás",
+    rectilinearPanelDistance: "Megtett út — s(t), Δx(t)",
+    rectilinearPanelVelocity: "Sebesség — v(t)",
+    rectilinearPanelAcceleration: "Gyorsulás — a(t)",
+    rectilinearDistSummary: "t = {t} s | Megtett út: s = {s} m",
+    rectilinearDispSummary: "Elmozdulás: Δx = {dx} m (szaggatott)",
+    rectilinearVelSummary: "Sebesség: v = {v} m/s (terület = s)",
+    rectilinearAccSummary: "Gyorsulás: a = {a} m/s² (terület = Δv)",
+    rectilinearSlopeToggle: "Pillanatnyi érintő meredekségek",
+    rectilinearReversalSummary: "Irányváltás: t* = {t} s",
+    rectilinearReadoutDistance: "t={t}s · s={s}m · Δx={dx}m",
+    rectilinearReadoutVelocity: "t = {t} s · v = {v} m/s",
+    rectilinearReadoutAcceleration: "t = {t} s · a = {a} m/s²"
   },
   topics: {
     "linear-explorer": {
@@ -477,6 +521,47 @@ window.LabI18n.registerLocale("hu", {
         B: "Mágneses indukció (B_z)",
         E: "Elektromos térerősség (E_y)",
         v0: "Kezdősebesség (v_x)"
+      }
+    },
+    "pendulum-motion": {
+      title: "Egyszerű és csillapított inga",
+      description: "Vizsgáld a nemlineáris inga θ'' = -(g/L)sin(θ) - γθ' mozgását, hasonlíts össze több ingát, és kövesd a mozgási és helyzeti energiát.",
+      sliders: {
+        L: "Fonálhossz (L)",
+        theta0: "Kezdőszög (θ₀)",
+        g: "Gravitáció (g)",
+        damping: "Csillapítás (γ)",
+        mass: "Ingatest tömege (m)"
+      }
+    },
+    "spring-oscillator": {
+      title: "Harmonikus rugós rezgőrendszer",
+      description: "Figyeld meg a függőleges rugóra függesztett tömeg mozgását és az y(t) kitérésgörbe kirajzolódását különböző csillapítások mellett.",
+      sliders: {
+        y0: "Kezdeti kitérés (y₀)",
+        k: "Rugóállandó (k)",
+        m: "Tömeg (m)",
+        c: "Csillapítás (c)"
+      }
+    },
+    "orbital-mechanics": {
+      title: "Kepleri égi mechanika",
+      description: "Állítsd a centrális μ = GM paramétert, az r₀ távolságot, a v₀ sebességet és a dőlésszöget a kör-, ellipszis-, parabola- és hiperbolapályák vizsgálatához.",
+      sliders: {
+        mu: "Gravitációs paraméter (μ = GM)",
+        r0: "Kezdeti távolság (r₀)",
+        v0: "Kezdeti sebesség (v₀)",
+        angle: "Indítási szög (α)"
+      }
+    },
+    "rectilinear-motion": {
+      title: "Egyenes vonalú mozgás (s, v, a)",
+      description: "Hasonlítsd össze a megtett utat s(t), a sebességet v(t) és a gyorsulást a(t) három szinkronizált grafikonon. Húzd bármelyik grafikont az idő vizsgálatához.",
+      sliders: {
+        v0: "Kezdősebesség (v₀)",
+        a0: "Kezdőgyorsulás (a₀)",
+        j: "Rántás (j = da/dt)",
+        duration: "Időtartam (T)"
       }
     }
   }

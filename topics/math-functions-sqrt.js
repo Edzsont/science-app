@@ -3,6 +3,9 @@ window.registerTopic({
   categoryKey: "algebra",
   category: "Mathematics • Algebra",
   title: "Square Root Function Explorer",
+  get defaultColor() {
+    return window.getLabThemeColors().presetPlots[7];
+  },
   genericFormula: String.raw`f(x) = \pm a\sqrt{\pm x + b} + c`,
   description: "Adjust parameters a, b, and c and toggle ±a or ±x to explore f(x) = ±a√(±x + b) + c, reflections, shifts, endpoint, and domain/range.",
   animated: false,

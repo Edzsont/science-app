@@ -19,18 +19,32 @@
       .map(part => (part === "__LAB_X__" ? xTok : part === "__LAB_Y__" ? yTok : part));
   }
 
+  function accelAt(vx, vy, params) {
+    // Right-handed coords (+x right, +y up, +z out of screen):
+    // F = q*(E_y j + (vx i + vy j) x B k) => ax = q*vy*B/m, ay = q*(E - vx*B)/m
+    return {
+      ax: (params.q * vy * params.B) / MASS,
+      ay: (params.q * (params.E - vx * params.B)) / MASS
+    };
+  }
+
   function stepDynamics(state, params, dt) {
-    const subSteps = Math.max(8, Math.ceil(Math.abs(dt) * 480));
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    const subSteps = Math.max(4, Math.ceil(Math.abs(dt) * 180));
     const h = dt / subSteps;
+    const deriv = (vx, vy) => {
+      const a = accelAt(vx, vy, params);
+      return { dx: vx, dy: vy, dvx: a.ax, dvy: a.ay };
+    };
     for (let i = 0; i < subSteps; i++) {
-      // Right-handed coords (+x right, +y up, +z out of screen):
-      // F = q*(E_y j + (vx i + vy j) x B k) => ax = q*vy*B/m, ay = q*(E - vx*B)/m
-      const ax = (params.q * state.vy * params.B) / MASS;
-      const ay = (params.q * (params.E - state.vx * params.B)) / MASS;
-      state.vx += ax * h;
-      state.vy += ay * h;
-      state.x += state.vx * h;
-      state.y += state.vy * h;
+      const k1 = deriv(state.vx, state.vy);
+      const k2 = deriv(state.vx + 0.5 * h * k1.dvx, state.vy + 0.5 * h * k1.dvy);
+      const k3 = deriv(state.vx + 0.5 * h * k2.dvx, state.vy + 0.5 * h * k2.dvy);
+      const k4 = deriv(state.vx + h * k3.dvx, state.vy + h * k3.dvy);
+      state.x += (h / 6) * (k1.dx + 2 * k2.dx + 2 * k3.dx + k4.dx);
+      state.y += (h / 6) * (k1.dy + 2 * k2.dy + 2 * k3.dy + k4.dy);
+      state.vx += (h / 6) * (k1.dvx + 2 * k2.dvx + 2 * k3.dvx + k4.dvx);
+      state.vy += (h / 6) * (k1.dvy + 2 * k2.dvy + 2 * k3.dvy + k4.dvy);
     }
   }
 
@@ -134,6 +148,9 @@
     categoryKey: "electromagnetism",
     category: "Physics • Electromagnetism",
     title: "Charged Particle in Electric & Magnetic Fields",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[5];
+    },
     description: "Observe how a charged particle starting at (x₀; y₀) curves in a magnetic field (B) and accelerates in a vertical electric field (E).",
     animated: true,
     sliders: [
@@ -211,15 +228,22 @@
       const vx = state && Number.isFinite(state.vx) ? state.vx : sp.v0;
       const vy = state && Number.isFinite(state.vy) ? state.vy : 0;
       const speed = Math.hypot(vx, vy);
+      const acc = accelAt(vx, vy, sp);
+      const aMag = Math.hypot(acc.ax, acc.ay);
       const qb = Math.abs(sp.q * sp.B);
       const qLive = window.formatLabLiveVal && window.getLabParamFraction && window.getLabParamFraction(p, "q")
         ? window.formatLabLiveVal(p, "q", 2)
         : sp.q;
       const horizon = simulateHorizon(sp);
+      const fix2 = (n) => {
+        const clean = Math.abs(n) < 0.005 ? 0 : n;
+        return window.formatLabFixed ? window.formatLabFixed(clean, 2) : Number(clean).toFixed(2);
+      };
       const items = [
         { id: "startPos", plottable: true, defaultVisible: true, html: window.t("physics.startSummary", { x: window.formatLabFixed(sp.x0, 1), y: window.formatLabFixed(sp.y0, 1) }) },
         { id: "charge", plottable: false, html: window.t("physics.chargeVal", { q: qLive }) },
-        { id: "particleSpeed", plottable: false, html: window.t("physics.particleSpeed", { v: speed.toFixed(2) }) }
+        { id: "velocityVec", plottable: true, defaultVisible: true, html: window.t("physics.lorentzVelocitySummary", { v: fix2(speed), vx: fix2(vx), vy: fix2(vy) }) },
+        { id: "accelVec", plottable: true, defaultVisible: true, html: window.t("physics.lorentzAccelSummary", { a: fix2(aMag), ax: fix2(acc.ax), ay: fix2(acc.ay) }) }
       ];
       if (qb > 0.05) {
         const rc = (MASS * sp.v0) / qb;
@@ -242,6 +266,51 @@
     },
     getLiveValuesHTML(p, state) {
       return this.getLiveDetailItems(p, state).map(item => item.html).join("<br>");
+    },
+    getLiveCanvasLegendItems(p, state, options) {
+      const canvasEngine = window.LabCore && window.LabCore.canvas;
+      const sp = normalizeParams(p);
+      const curX = state && Number.isFinite(state.x) ? state.x : sp.x0;
+      const curY = state && Number.isFinite(state.y) ? state.y : sp.y0;
+      const curVx = state && Number.isFinite(state.vx) ? state.vx : sp.v0;
+      const curVy = state && Number.isFinite(state.vy) ? state.vy : 0;
+      const speed = Math.hypot(curVx, curVy);
+      const acc = accelAt(curVx, curVy, sp);
+      const aMag = Math.hypot(acc.ax, acc.ay);
+      const themeColors = window.getLabThemeColors();
+      const previewParams = (options && options.previewParams) || p;
+      const plotColor = (previewParams && previewParams.plotColor) || (p && p.plotColor) || this.defaultColor;
+      const fix2 = (n) => {
+        const clean = Math.abs(n) < 0.005 ? 0 : n;
+        return window.formatLabFixed ? window.formatLabFixed(clean, 2) : Number(clean).toFixed(2);
+      };
+      const isVecVis = (id, def) => (
+        canvasEngine && typeof canvasEngine.isDetailChecked === "function"
+          ? canvasEngine.isDetailChecked(id, def)
+          : def !== false
+      );
+      const items = [
+        { id: "pos", color: plotColor, symbol: "P", isVector: false, text: `(${fix2(curX)} m; ${fix2(curY)} m)` }
+      ];
+      if (isVecVis("velocityVec", true)) {
+        items.push({
+          id: "vel",
+          color: themeColors.accentPoint,
+          symbol: "v",
+          isVector: true,
+          text: `= ${fix2(speed)} m/s (${fix2(curVx)}; ${fix2(curVy)})`
+        });
+      }
+      if (isVecVis("accelVec", true)) {
+        items.push({
+          id: "acc",
+          color: themeColors.accent,
+          symbol: "a",
+          isVector: true,
+          text: `= ${fix2(aMag)} m/s² (${fix2(acc.ax)}; ${fix2(acc.ay)})`
+        });
+      }
+      return items;
     },
     getTransformGizmo(p) {
       const fix = (n, d) => (window.formatLabFixed ? window.formatLabFixed(n, d === undefined ? 1 : d) : Number(n).toFixed(d === undefined ? 1 : d));
@@ -299,24 +368,57 @@
     step(dt, p, state) {
       const sp = normalizeParams(p);
       const horizon = simulateHorizon(sp);
+      const stepDt = Math.min(Math.max(dt, 0), 0.25);
+      if (stepDt <= 0) return;
 
-      state.t += dt;
-      if (state.t > horizon.duration && horizon.duration > 0) {
-        state.x = sp.x0;
-        state.y = sp.y0;
-        state.vx = sp.v0;
-        state.vy = 0;
-        state.t = 0;
-        state.trail = [{ x: sp.x0, y: sp.y0 }];
-        return;
+      state.t += stepDt;
+      stepDynamics(state, sp, stepDt);
+
+      // Circular motion (B != 0, E = 0) moves continuously in a closed orbit forever.
+      // Unbound/drifting electric-field trajectories continue smoothly until leaving the visible canvas.
+      if (!horizon.isCircular) {
+        const vb = state._viewBounds;
+        let shouldReset = false;
+        if (vb && Number.isFinite(vb.minX) && Number.isFinite(vb.maxX)) {
+          const padWorld = vb.scale > 0 ? 36 / vb.scale : 2.5;
+          const viewCx = (vb.minX + vb.maxX) * 0.5;
+          const viewCy = (vb.minY + vb.maxY) * 0.5;
+          const outsideBounds =
+            state.x < vb.minX - padWorld ||
+            state.x > vb.maxX + padWorld ||
+            state.y < vb.minY - padWorld ||
+            state.y > vb.maxY + padWorld;
+          const movingAway = (state.x - viewCx) * state.vx + (state.y - viewCy) * state.vy > 0;
+          if (outsideBounds && movingAway && state.t > 0.6) {
+            shouldReset = true;
+          }
+        } else {
+          const dist = Math.hypot(state.x - sp.x0, state.y - sp.y0);
+          if (state.t > Math.max(12, horizon.duration * 2) && dist > 80) {
+            shouldReset = true;
+          }
+        }
+
+        if (shouldReset) {
+          state.x = sp.x0;
+          state.y = sp.y0;
+          state.vx = sp.v0;
+          state.vy = 0;
+          state.t = 0;
+          state.trail = [{ x: sp.x0, y: sp.y0 }];
+          return;
+        }
       }
 
-      stepDynamics(state, sp, dt);
+      if (!Array.isArray(state.trail)) state.trail = [];
       const last = state.trail[state.trail.length - 1];
       if (!last || Math.hypot(state.x - last.x, state.y - last.y) > 1e-3) {
         state.trail.push({ x: state.x, y: state.y });
-        if (state.trail.length > 900) {
-          state.trail = state.trail.slice(-600);
+        const maxTrail = horizon.isCircular ? 520 : 900;
+        if (state.trail.length > maxTrail) {
+          const keepCount = horizon.isCircular ? 420 : 650;
+          state.trail.copyWithin(0, state.trail.length - keepCount);
+          state.trail.length = keepCount;
         }
       }
     },
@@ -330,31 +432,46 @@
       const rawPreview = (options && options.previewParams) || p;
       const view = (options && options.view) || { zoom: 1, offsetX: 0, offsetY: 0 };
       const { scale, cx, cy } = canvasEngine.getCoordinateMetrics(width, height, view);
+      if (state && scale > 0) {
+        state._viewBounds = {
+          minX: (0 - cx) / scale,
+          maxX: (width - cx) / scale,
+          minY: (cy - height) / scale,
+          maxY: (cy - 0) / scale,
+          scale
+        };
+      }
 
       const themeColors = window.getLabThemeColors();
 
-      // Draw Magnetic Field B_z symbols (+B out of screen = dots, -B into screen = crosses)
-      ctx.save();
-      ctx.strokeStyle = themeColors.fieldStroke;
-      ctx.fillStyle = themeColors.fieldFill;
-      const spacing = 54;
-      for (let gx = spacing / 2; gx < width; gx += spacing) {
-        for (let gy = spacing / 2; gy < height; gy += spacing) {
-          if (sp.B > 0.05) {
-            ctx.beginPath();
-            ctx.arc(gx, gy, 2, 0, Math.PI * 2);
-            ctx.fill();
-          } else if (sp.B < -0.05) {
-            ctx.beginPath();
-            ctx.moveTo(gx - 3, gy - 3);
-            ctx.lineTo(gx + 3, gy + 3);
-            ctx.moveTo(gx + 3, gy - 3);
-            ctx.lineTo(gx - 3, gy + 3);
-            ctx.stroke();
+      // Draw Magnetic Field B_z symbols (+B out of screen = dots, -B into screen = crosses) in one batched path
+      if (sp.B > 0.05 || sp.B < -0.05) {
+        ctx.save();
+        ctx.strokeStyle = themeColors.fieldStroke;
+        ctx.fillStyle = themeColors.fieldFill;
+        const spacing = 54;
+        ctx.beginPath();
+        if (sp.B > 0.05) {
+          for (let gx = spacing / 2; gx < width; gx += spacing) {
+            for (let gy = spacing / 2; gy < height; gy += spacing) {
+              ctx.moveTo(gx + 2, gy);
+              ctx.arc(gx, gy, 2, 0, Math.PI * 2);
+            }
           }
+          ctx.fill();
+        } else {
+          for (let gx = spacing / 2; gx < width; gx += spacing) {
+            for (let gy = spacing / 2; gy < height; gy += spacing) {
+              ctx.moveTo(gx - 3, gy - 3);
+              ctx.lineTo(gx + 3, gy + 3);
+              ctx.moveTo(gx + 3, gy - 3);
+              ctx.lineTo(gx - 3, gy + 3);
+            }
+          }
+          ctx.stroke();
         }
+        ctx.restore();
       }
-      ctx.restore();
 
       const plotColor = (rawPreview && rawPreview.plotColor) || (p && p.plotColor) || canvasEngine.DEFAULT_PLOT_COLOR;
 
@@ -393,6 +510,12 @@
       const isDetailVis = (id, def) => {
         if (typeof canvasEngine.isDetailVisible === "function") {
           return canvasEngine.isDetailVisible(id, def);
+        }
+        return def !== false;
+      };
+      const isVectorVis = (id, def) => {
+        if (typeof canvasEngine.isDetailChecked === "function") {
+          return canvasEngine.isDetailChecked(id, def);
         }
         return def !== false;
       };
@@ -469,11 +592,39 @@
         ctx.restore();
       }
 
-      // Moving Charged Particle
+      // Moving Charged Particle + Instantaneous Velocity & Acceleration Vectors
       const curX = Number.isFinite(state.x) ? state.x : sp.x0;
       const curY = Number.isFinite(state.y) ? state.y : sp.y0;
+      const curVx = Number.isFinite(state.vx) ? state.vx : sp.v0;
+      const curVy = Number.isFinite(state.vy) ? state.vy : 0;
+      const speed = Math.hypot(curVx, curVy);
+      const acc = accelAt(curVx, curVy, sp);
+      const aMag = Math.hypot(acc.ax, acc.ay);
       const drawPx = cx + curX * scale;
       const drawPy = cy - curY * scale;
+
+      const showAccelVec = isVectorVis("accelVec", true) && aMag > 1e-4;
+      const showVelVec = isVectorVis("velocityVec", true) && speed > 1e-4;
+
+      const vecScaleOpts = { view, baseScale: 11, refZoom: 0.77 };
+
+      let aTipX = drawPx;
+      let aTipY = drawPy;
+      if (showAccelVec) {
+        const aLenPx = canvasEngine.computePhysicsVectorLengthPx(aMag, vecScaleOpts);
+        aTipX = drawPx + (acc.ax / aMag) * aLenPx;
+        aTipY = drawPy - (acc.ay / aMag) * aLenPx;
+        canvasEngine.drawVectorArrow(ctx, drawPx, drawPy, aTipX, aTipY, themeColors.accent, 9);
+      }
+
+      let vTipX = drawPx;
+      let vTipY = drawPy;
+      if (showVelVec) {
+        const vLenPx = canvasEngine.computePhysicsVectorLengthPx(speed, vecScaleOpts);
+        vTipX = drawPx + (curVx / speed) * vLenPx;
+        vTipY = drawPy - (curVy / speed) * vLenPx;
+        canvasEngine.drawVectorArrow(ctx, drawPx, drawPy, vTipX, vTipY, themeColors.accentPoint, 9);
+      }
 
       ctx.save();
       ctx.fillStyle = themeColors.pointHalo;
@@ -487,17 +638,42 @@
       ctx.fill();
       ctx.restore();
 
-      // Live Coordinate Badge on Moving Particle
-      const atStart = state && Math.abs(state.t) < 1e-9;
-      canvasEngine.renderMovingObjectLabel(ctx, width, height, {
-        x: curX,
-        y: curY,
-        xFraction: atStart && window.getLabParamFraction ? window.getLabParamFraction(p, "x0") : null,
-        yFraction: atStart && window.getLabParamFraction ? window.getLabParamFraction(p, "y0") : null,
-        color: plotColor,
-        view,
-        unit: "m"
-      });
+      if (typeof canvasEngine.registerAnchorCircle === "function") {
+        canvasEngine.registerAnchorCircle(drawPx, drawPy, 10);
+      }
+
+      const tabIdx = options && options.tabIndex;
+
+      if (showVelVec && typeof canvasEngine.renderSimulationVectorBadge === "function") {
+        canvasEngine.renderSimulationVectorBadge(ctx, width, height, {
+          x1: drawPx,
+          y1: drawPy,
+          x2: vTipX,
+          y2: vTipY,
+          color: themeColors.accentPoint,
+          symbol: "v",
+          vx: curVx,
+          vy: curVy,
+          mag: speed,
+          unit: "m/s",
+          tabIndex: tabIdx
+        });
+      }
+      if (showAccelVec && typeof canvasEngine.renderSimulationVectorBadge === "function") {
+        canvasEngine.renderSimulationVectorBadge(ctx, width, height, {
+          x1: drawPx,
+          y1: drawPy,
+          x2: aTipX,
+          y2: aTipY,
+          color: themeColors.accent,
+          symbol: "a",
+          vx: acc.ax,
+          vy: acc.ay,
+          mag: aMag,
+          unit: "m/s²",
+          tabIndex: tabIdx
+        });
+      }
 
       return window.t("physics.lorentzOverlay", {
         x: window.formatLabFixed(curX, 1),

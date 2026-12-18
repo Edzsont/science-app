@@ -46,19 +46,35 @@
   --canvas-pill-text-muted: #ced9f7;
   --canvas-gizmo-cutout: rgba(6, 9, 25, 0.92);
 
-  /* Plot Swatch Palette (vibrant high-contrast hues) */
+  /* Reserved Semantic Detail Palette (markers, vectors, guides — disjoint from plots) */
+  --detail-primary: #fbbf24;
+  /* Warm Amber Gold */
+  --detail-secondary: #ff5a5f;
+  /* Signal Crimson */
+  --detail-tertiary: #e2e8f0;
+  /* Crisp Silver */
+
+  /* Plot Swatch Palette (10 cool-to-vivid spectral hues — disjoint from detail palette) */
   --plot-color-1: #00e5ff;
-  /* Electric Cyan */
-  --plot-color-2: #ffb703;
-  /* Vivid Marigold */
-  --plot-color-3: #2ceaa3;
-  /* Neon Mint */
-  --plot-color-4: #ff4d6d;
-  /* Vibrant Rose-Coral */
+  /* Cyan */
+  --plot-color-2: #38bdf8;
+  /* Sky Azure */
+  --plot-color-3: #60a5fa;
+  /* Cobalt */
+  --plot-color-4: #818cf8;
+  /* Indigo */
   --plot-color-5: #c77dff;
-  /* Bright Orchid */
-  --plot-color-6: #4cc9f0;
-  /* Azure Sky */
+  /* Orchid */
+  --plot-color-6: #e879f9;
+  /* Magenta */
+  --plot-color-7: #f472b6;
+  /* Berry Pink */
+  --plot-color-8: #2ceaa3;
+  /* Mint Emerald */
+  --plot-color-9: #2dd4bf;
+  /* Teal */
+  --plot-color-10: #a3e635;
+  /* Lime */
 }
 
 :root[data-theme="light"] {
@@ -109,19 +125,35 @@
   --canvas-pill-text-muted: #352b4f;
   --canvas-gizmo-cutout: rgba(252, 249, 240, 0.94);
 
-  /* Plot Swatch Palette (rich, saturated light-mode hues) */
-  --plot-color-1: #1d4ed8;
-  /* Royal Cobalt */
-  --plot-color-2: #d97706;
-  /* Rich Amber */
-  --plot-color-3: #059669;
-  /* Deep Emerald */
-  --plot-color-4: #e11d48;
-  /* Ruby Crimson */
+  /* Reserved Semantic Detail Palette (markers, vectors, guides — disjoint from plots) */
+  --detail-primary: #b45309;
+  /* Deep Amber Ochre */
+  --detail-secondary: #dc2626;
+  /* Signal Crimson */
+  --detail-tertiary: #334155;
+  /* Deep Slate */
+
+  /* Plot Swatch Palette (10 deep high-contrast hues — disjoint from detail palette) */
+  --plot-color-1: #0891b2;
+  /* Cyan */
+  --plot-color-2: #0284c7;
+  /* Sky Azure */
+  --plot-color-3: #1d4ed8;
+  /* Cobalt */
+  --plot-color-4: #4338ca;
+  /* Indigo */
   --plot-color-5: #7c3aed;
-  /* Deep Violet */
-  --plot-color-6: #0284c7;
-  /* Ocean Blue */
+  /* Orchid */
+  --plot-color-6: #a21caf;
+  /* Magenta */
+  --plot-color-7: #be185d;
+  /* Berry Pink */
+  --plot-color-8: #059669;
+  /* Mint Emerald */
+  --plot-color-9: #0f766e;
+  /* Teal */
+  --plot-color-10: #4d7c0f;
+  /* Lime */
 }
 
 * {
@@ -736,6 +768,94 @@ body.resizing-columns * {
   touch-action: none;
 }
 
+.canvas-wrapper.is-multi-canvas {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.canvas-wrapper.is-multi-canvas #labCanvas,
+.canvas-wrapper.is-multi-canvas .canvas-hud-top {
+  display: none;
+}
+
+.multi-canvas-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  align-content: center;
+  overflow-y: auto;
+}
+
+.multi-canvas-grid[hidden] {
+  display: none !important;
+}
+
+.multi-canvas-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--canvas-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.multi-canvas-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.multi-canvas-title {
+  width: 100%;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.multi-canvas-readout {
+  width: 100%;
+  font-size: 0.72rem;
+  font-family: monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.multi-canvas-body {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  min-height: 0;
+}
+
+.multi-canvas-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
 .canvas-hud-top {
   position: absolute;
   top: 12px;
@@ -768,14 +888,80 @@ body.resizing-columns * {
   display: none;
 }
 
-.canvas-formula-overlay {
+.canvas-hud-right {
   margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.canvas-formula-overlay {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
   max-width: 100%;
   pointer-events: none;
+}
+
+.canvas-live-coords-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  background: var(--overlay-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 11px;
+  color: var(--text);
+  backdrop-filter: blur(6px);
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.canvas-live-coords-overlay[hidden] {
+  display: none;
+}
+
+.canvas-live-coord-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-family: monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.canvas-live-coord-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.canvas-live-coord-sym {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.canvas-live-coord-sym.is-vector {
+  font-family: "KaTeX_Main", "Times New Roman", Georgia, serif;
+  font-style: italic;
+  font-size: 0.96rem;
+  line-height: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+}
+
+.canvas-live-coord-val {
+  color: var(--text);
 }
 
 .canvas-formula-badge {
@@ -1139,7 +1325,7 @@ body.resizing-columns * {
   margin-top: 10px;
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
-  color: var(--success);
+  color: var(--detail-primary);
   line-height: 1.5;
   display: flex;
   flex-direction: column;
@@ -1170,7 +1356,7 @@ body.resizing-columns * {
 
 .live-detail-checkbox {
   appearance: auto;
-  accent-color: var(--primary);
+  accent-color: var(--detail-primary);
   width: 15px;
   height: 15px;
   margin-top: 3px;
@@ -1703,7 +1889,8 @@ input[type="range"] {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
+  flex-wrap: wrap;
   padding-top: 10px;
   margin-top: 6px;
   border-top: 1px solid var(--border);
@@ -1713,14 +1900,15 @@ input[type="range"] {
 .color-picker-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-wrap: wrap;
   justify-content: flex-end;
+  max-width: 100%;
 }
 
 .color-swatch-btn {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 2px solid transparent;
   cursor: pointer;
@@ -1744,8 +1932,8 @@ input[type="range"] {
 }
 
 .param-color-input {
-  width: 28px;
-  height: 24px;
+  width: 24px;
+  height: 22px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -2013,6 +2201,28 @@ input[type="range"] {
   .canvas-wrapper {
     height: clamp(320px, 52dvh, 420px);
     min-height: 300px;
+  }
+
+  .canvas-wrapper.is-multi-canvas {
+    height: auto;
+    min-height: 0;
+  }
+
+  .multi-canvas-grid {
+    grid-template-columns: 1fr;
+    height: auto;
+    align-content: start;
+    overflow-y: visible;
+  }
+
+  .multi-canvas-header {
+    padding: 6px 10px;
+  }
+
+  .multi-canvas-title,
+  .multi-canvas-readout {
+    white-space: normal;
+    text-align: left;
   }
 
   .inspector {

@@ -116,7 +116,7 @@
     category: "Mathematics • Algebra",
     title: "Circle (Coordinate Geometry)",
     get defaultColor() {
-      return window.getLabThemeColors().presetPlots[1];
+      return window.getLabThemeColors().presetPlots[3];
     },
     genericFormula: String.raw`(x - h)^2 + (y - k)^2 = r^2`,
     description: "Drag center C(h; k), radius handle r, or point P(x; y) on the circle to explore (x − h)² + (y − k)² = r² and compare multiple circles.",

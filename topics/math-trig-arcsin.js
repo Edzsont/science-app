@@ -16,6 +16,9 @@
     categoryKey: "trigonometry",
     category: "Mathematics • Trigonometry",
     title: "Arcsine (arcsin)",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[4];
+    },
     description: "Explore f(x) = A·arcsin(ωx + φ) + c (or 2πfx + φ) with bounded domain, range, and inverse point solving.",
     animated: false,
     axisUnits: { y: "pi" },

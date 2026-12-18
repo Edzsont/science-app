@@ -30,6 +30,9 @@
 
     function open() {
       if (!calcDrawer) return;
+      if (typeof utils.ensureMathJs === "function") {
+        utils.ensureMathJs().catch(() => {});
+      }
       calcDrawer.classList.remove("hidden");
       syncToggleBtn(true);
       if (calcInput) {
@@ -115,13 +118,18 @@
       }).catch(() => {});
     }
 
-    function evaluateCalc() {
+    async function evaluateCalc() {
       if (!calcInput || !calcResult) return;
       const expr = calcInput.value.trim();
       if (!expr) return;
       try {
         if (!window.math || typeof window.math.evaluate !== "function") {
-          throw new Error("mathjs unavailable");
+          if (typeof utils.ensureMathJs === "function") {
+            await utils.ensureMathJs();
+          }
+          if (!window.math || typeof window.math.evaluate !== "function") {
+            throw new Error("mathjs unavailable");
+          }
         }
         let res = window.math.evaluate(expr);
         if (res && typeof res === "object" && Array.isArray(res.entries)) {

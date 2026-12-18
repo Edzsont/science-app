@@ -3,6 +3,9 @@ window.registerTopic({
   categoryKey: "expLog",
   category: "Mathematics • Exp & Log",
   title: "Exponential Function",
+  get defaultColor() {
+    return window.getLabThemeColors().presetPlots[9];
+  },
   genericFormula: String.raw`f(x) = a \cdot d^{x + b} + c`,
   description: "Adjust base d, stretch a, and shifts b and c to explore exponential growth, decay, and horizontal asymptotes.",
   animated: false,

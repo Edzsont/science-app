@@ -377,7 +377,7 @@
 
   function drawBadge(ctx, width, height, px, py, text, color, opts) {
     const canvasEngine = window.LabCore && window.LabCore.canvas;
-    if (!canvasEngine || typeof canvasEngine.placeNonOverlappingLabelBox !== "function") return;
+    if (!canvasEngine || typeof canvasEngine.placeFixedLabelBox !== "function") return;
 
     const baseFont = "600 13px monospace";
     ctx.save();
@@ -389,7 +389,7 @@
     const boxW = textW + padX * 2;
     const boxH = 23;
 
-    const placed = canvasEngine.placeNonOverlappingLabelBox(width, height, px, py, boxW, boxH, {
+    const placed = canvasEngine.placeFixedLabelBox(width, height, px, py, boxW, boxH, {
       align: (opts && opts.align) || "center",
       valign: (opts && opts.valign) || "above",
       anchorRadius: (opts && opts.anchorRadius) || 5
@@ -440,6 +440,7 @@
       ? ["α = ", badgeSpec.fraction, badgeSpec.suffix]
       : ["α = ", badgeSpec.fraction];
     canvasEngine.drawTokenBadge(ctx, width, height, px, py, tokens, color, {
+      fixedRelative: true,
       align: (opts && opts.align) || "center",
       valign: (opts && opts.valign) || "above",
       anchorRadius: (opts && opts.anchorRadius) || 5
@@ -452,7 +453,7 @@
     category: "Mathematics • Trigonometry",
     title: "Unit Circle (sin & cos)",
     get defaultColor() {
-      return window.getLabThemeColors().presetPlots[1];
+      return window.getLabThemeColors().presetPlots[2];
     },
     disablePanZoom: true,
     singleTabOnly: true,
@@ -644,8 +645,8 @@
       const draggingHandleId = options && options.draggingHandleId;
       const tc = window.getLabThemeColors();
       const plotColor = (p && p.plotColor) || this.defaultColor;
-      const cosColor = tc.presetPlots[3];
-      const sinColor = tc.accentPoint;
+      const cosColor = tc.detailSecondary || tc.accent;
+      const sinColor = tc.detailPrimary || tc.accentPoint;
 
       const a = getAngleState(p);
       const px = cx + a.cos * scale;

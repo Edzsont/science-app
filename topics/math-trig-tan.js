@@ -22,6 +22,9 @@
     categoryKey: "trigonometry",
     category: "Mathematics • Trigonometry",
     title: "Tangent (tan)",
+    get defaultColor() {
+      return window.getLabThemeColors().presetPlots[9];
+    },
     description: "Explore f(x) = A·tan(ωx + φ) + c (or 2πfx + φ) with vertical asymptotes, period π/|ω|, and principal-branch solving.",
     animated: false,
     axisUnits: { x: "pi" },
@@ -185,8 +188,6 @@
       ctx.stroke();
       ctx.restore();
 
-      T.renderWaveDetailAnnotations(this, ctx, width, height, p, options, plotColor, "tan");
-
       const tx = this.clampTrackerX(
         options && options.trackerX !== undefined ? options.trackerX : this.getDefaultTrackerX(p),
         p
@@ -207,6 +208,8 @@
           view
         });
       }
+
+      T.renderWaveDetailAnnotations(this, ctx, width, height, p, options, plotColor, "tan");
 
       T.renderWaveNameSign(this, ctx, width, height, p, options, tx, ty, plotColor);
 

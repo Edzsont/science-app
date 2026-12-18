@@ -3,6 +3,9 @@ window.registerTopic({
   categoryKey: "expLog",
   category: "Mathematics • Exp & Log",
   title: "Logarithmic Function",
+  get defaultColor() {
+    return window.getLabThemeColors().presetPlots[5];
+  },
   genericFormula: String.raw`f(x) = a \cdot \log_d(x + b) + c`,
   description: "Adjust base d, vertical stretch a, and shifts b and c to explore logarithmic curves, vertical asymptotes, and domain constraints.",
   animated: false,

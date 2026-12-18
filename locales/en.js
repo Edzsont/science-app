@@ -115,6 +115,8 @@ window.LabI18n.registerLocale("en", {
     algebra: "Mathematics · Algebra",
     expLog: "Mathematics · Exp & Log",
     kinematics: "Physics · Kinematics",
+    oscillations: "Physics · Oscillations",
+    astrophysics: "Physics · Gravitation & Orbits",
     electromagnetism: "Physics · Electromagnetism"
   },
   math: {
@@ -257,9 +259,13 @@ window.LabI18n.registerLocale("en", {
     maxHeight: "Max Height: {val} m",
     totalRange: "Horizontal Distance: {val} m",
     flightTime: "Flight Time: {val} s",
+    projectileVelocitySummary: "Velocity: |v| = {v} m/s (vₓ = {vx}, vᵧ = {vy})",
+    projectileAccelSummary: "Acceleration: |a| = {a} m/s² (aₓ = 0, aᵧ = -{g})",
     projectileOverlay: "t = {t}s | x = {x}m, y = {y}m",
     chargeVal: "Charge q = {q} C | m = 1 kg",
     particleSpeed: "Particle Speed |v| = {v} m/s",
+    lorentzVelocitySummary: "Velocity: |v| = {v} m/s (vₓ = {vx}, vᵧ = {vy})",
+    lorentzAccelSummary: "Acceleration: |a| = {a} m/s² (aₓ = {ax}, aᵧ = {ay})",
     cyclotronRadiusSummary: "Cyclotron radius: r_c = {val} m",
     lorentzOverlay: "Pos: ({x}m, {y}m) | B = {B} T, E = {E} N/C",
     startMarker: "Start ({x}; {y})",
@@ -271,7 +277,45 @@ window.LabI18n.registerLocale("en", {
     maxDispMarker: "d_max = {val} m",
     startSummary: "Start: P₀({x}; {y})",
     flightTimeMarker: "t = {val} s",
-    maxDispSummary: "Max displacement: d_max = {val} m"
+    maxDispSummary: "Max displacement: d_max = {val} m",
+    pendulumTabLabel: "Pendulum {n}",
+    pendulumAngleSummary: "Angle: θ = {deg}° ({rad} rad)",
+    pendulumPeriodSummary: "Period: T ≈ {T} s | Speed: |v| = {v} m/s",
+    pendulumAccelSummary: "Acceleration: |a| = {a} m/s² (aₓ = {ax}, aᵧ = {ay})",
+    pendulumOverlay: "t = {t} s | θ = {deg}° | |v| = {v} m/s",
+    energySummary: "E_k = {ek} J | E_p = {ep} J | E_tot = {etot} J",
+    equilibriumRefLabel: "Equilibrium axis (θ = 0°)",
+    springRegimeUndamped: "Regime: Undamped harmonic oscillation",
+    springRegimeUnderdamped: "Regime: Underdamped oscillation",
+    springRegimeCritical: "Regime: Critically damped",
+    springRegimeOverdamped: "Regime: Overdamped decay",
+    springFreqSummary: "ω₀ = {w} rad/s | T₀ = {T} s | ζ = {zeta}",
+    springEquilibriumLabel: "Equilibrium line (y = 0 m)",
+    springOverlay: "t = {t} s | y = {y} m | v = {v} m/s",
+    orbitCircular: "Orbit: Circular (ε = {e})",
+    orbitElliptical: "Orbit: Bound elliptical (ε = {e})",
+    orbitParabolic: "Orbit: Parabolic escape (ε = {e})",
+    orbitHyperbolic: "Orbit: Hyperbolic escape (ε = {e})",
+    orbitSpeedsSummary: "v_circ = {vc} km/s | v_esc = {ve} km/s",
+    orbitPeriodSummary: "Period: T = {T} s | Semi-major a = {a} AU",
+    orbitUnboundSummary: "Unbound escape trajectory (no finite period)",
+    orbitLiveRV: "Distance: r = {r} AU | Speed: v = {v} km/s",
+    periapsisMarker: "r_p = {val}",
+    apoapsisMarker: "r_a = {val}",
+    orbitOverlay: "r = {r} AU | v = {v} km/s | ε = {e}",
+    rectilinearTabLabel: "Motion {n}",
+    rectilinearPanelDistance: "Distance & Disp. — s(t), Δx(t)",
+    rectilinearPanelVelocity: "Velocity — v(t)",
+    rectilinearPanelAcceleration: "Acceleration — a(t)",
+    rectilinearDistSummary: "t = {t} s | Distance: s = {s} m",
+    rectilinearDispSummary: "Displacement: Δx = {dx} m (dashed)",
+    rectilinearVelSummary: "Velocity: v = {v} m/s (area = s)",
+    rectilinearAccSummary: "Acceleration: a = {a} m/s² (area = Δv)",
+    rectilinearSlopeToggle: "Instantaneous tangent slopes",
+    rectilinearReversalSummary: "Direction reversal at t* = {t} s",
+    rectilinearReadoutDistance: "t={t}s · s={s}m · Δx={dx}m",
+    rectilinearReadoutVelocity: "t = {t} s · v = {v} m/s",
+    rectilinearReadoutAcceleration: "t = {t} s · a = {a} m/s²"
   },
   topics: {
     "linear-explorer": {
@@ -477,6 +521,47 @@ window.LabI18n.registerLocale("en", {
         B: "Magnetic Field (B_z)",
         E: "Electric Field (E_y)",
         v0: "Initial Speed (v_x)"
+      }
+    },
+    "pendulum-motion": {
+      title: "Simple & Damped Pendulum",
+      description: "Explore nonlinear pendulum motion θ'' = -(g/L)sin(θ) - γθ', compare multiple pendulums, scrub time, and track kinetic and potential energy.",
+      sliders: {
+        L: "Length (L)",
+        theta0: "Initial Angle (θ₀)",
+        g: "Gravity (g)",
+        damping: "Damping (γ)",
+        mass: "Bob Mass (m)"
+      }
+    },
+    "spring-oscillator": {
+      title: "Harmonic Spring-Mass Oscillator",
+      description: "Watch a vertical spring-mass oscillator trace its displacement waveform y(t) across undamped, underdamped, critically damped, and overdamped regimes.",
+      sliders: {
+        y0: "Initial Displacement (y₀)",
+        k: "Spring Stiffness (k)",
+        m: "Mass (m)",
+        c: "Damping (c)"
+      }
+    },
+    "orbital-mechanics": {
+      title: "Keplerian Orbital Mechanics",
+      description: "Adjust central mass parameter μ = GM, radius r₀, speed v₀, and launch tilt to explore circular, elliptical, parabolic, and hyperbolic escape orbits.",
+      sliders: {
+        mu: "Gravitational Parameter (μ = GM)",
+        r0: "Initial Distance (r₀)",
+        v0: "Initial Speed (v₀)",
+        angle: "Launch Tilt (α)"
+      }
+    },
+    "rectilinear-motion": {
+      title: "Rectilinear Motion (s, v, a)",
+      description: "Compare distance travelled s(t), velocity v(t), and acceleration a(t) simultaneously across three synchronized canvases. Drag across any graph to scrub time.",
+      sliders: {
+        v0: "Initial Velocity (v₀)",
+        a0: "Initial Acceleration (a₀)",
+        j: "Jerk (j = da/dt)",
+        duration: "Time Window (T)"
       }
     }
   }

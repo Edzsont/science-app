@@ -247,7 +247,7 @@
     category: "Mathematics • Algebra",
     title: "Parabola (Coordinate Geometry)",
     get defaultColor() {
-      return window.getLabThemeColors().presetPlots[3];
+      return window.getLabThemeColors().presetPlots[6];
     },
     genericFormula: String.raw`y = \frac{1}{2p}(x - h)^2 + k`,
     description: "Explore y = 1/(2p)(x − h)² + k and x = 1/(2p)(y − k)² + h, where p is the signed distance between focus F and directrix.",
@@ -426,9 +426,9 @@
 
       const tc = window.getLabThemeColors ? window.getLabThemeColors() : {};
       const plotColor = (p && p.plotColor) || this.defaultColor || tc.defaultPlot;
-      const pColor = window.pickLabDistinctColors
-        ? window.pickLabDistinctColors(plotColor, 1)[0]
-        : (tc.accent || plotColor);
+      const pColor = window.pickLabDetailColors
+        ? window.pickLabDetailColors(plotColor, 1)[0]
+        : (tc.detailPrimary || tc.accentPoint || plotColor);
 
       if (isDegenerateP(par.p)) {
         const degLine = par.orientation === 1
@@ -750,9 +750,9 @@
       const showXInts = isDetailVis("xIntercepts", false);
       const showYInts = isDetailVis("yIntercepts", false);
 
-      const pColor = window.pickLabDistinctColors
-        ? window.pickLabDistinctColors(plotColor, 1)[0]
-        : (tc.accent || plotColor);
+      const pColor = window.pickLabDetailColors
+        ? window.pickLabDetailColors(plotColor, 1)[0]
+        : (tc.detailPrimary || tc.accentPoint || plotColor);
 
       // Render directrix & axis of symmetry
       if (!isDegenerateP(par.p) && showDirectrixAxis) {

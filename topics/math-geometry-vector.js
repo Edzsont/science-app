@@ -296,6 +296,7 @@
     if (!canvasEngine) return;
     if (typeof canvasEngine.drawTokenBadge === "function") {
       canvasEngine.drawTokenBadge(ctx, width, height, px, py, tokens, color, {
+        fixedRelative: true,
         align: (opts && opts.align) || "right",
         valign: (opts && opts.valign) || "above",
         anchorRadius: (opts && opts.anchorRadius) || 6
@@ -309,7 +310,7 @@
     category: "Mathematics • Algebra",
     title: "2D Vectors",
     get defaultColor() {
-      return window.getLabThemeColors().presetPlots[2];
+      return window.getLabThemeColors().presetPlots[8];
     },
     hideCanvasLegend: true,
     genericFormula: [
@@ -446,9 +447,9 @@
 
       const tc = window.getLabThemeColors ? window.getLabThemeColors() : {};
       const plotColor = (p && p.plotColor) || this.defaultColor || tc.defaultPlot;
-      const unitColor = window.pickLabDistinctColors
-        ? window.pickLabDistinctColors(plotColor, 1)[0]
-        : (tc.accent || plotColor);
+      const unitColor = window.pickLabDetailColors
+        ? window.pickLabDetailColors(plotColor, 1)[0]
+        : (tc.detailPrimary || tc.accentPoint || plotColor);
       const hasUnit = v.mag > 1e-6;
       const unitLine = hasUnit
         ? `<span class="live-detail-swatch" style="background:${unitColor}"></span>` +
@@ -978,9 +979,9 @@
 
       // Unit vector arrow û (when checked)
       if (showUnit && v.mag > 1e-6) {
-        const unitColor = window.pickLabDistinctColors
-          ? window.pickLabDistinctColors(plotColor, 1)[0]
-          : (tc.accent || plotColor);
+        const unitColor = window.pickLabDetailColors
+          ? window.pickLabDetailColors(plotColor, 1)[0]
+          : (tc.detailPrimary || tc.accentPoint || plotColor);
         const ux = v.vx / v.mag;
         const uy = v.vy / v.mag;
         const uTipPx = cx + (v.x0 + ux) * scale;
@@ -1179,10 +1180,10 @@
           color: plotColor,
           isActive,
           isVector: true,
+          fixedRelative: true,
           align: normX > 0.35 ? "right" : normX < -0.35 ? "left" : "center",
           valign: normY > 0.35 ? "below" : "above",
-          anchorRadius: 5,
-          drawLeader: true
+          anchorRadius: 5
         });
       }
 

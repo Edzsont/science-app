@@ -3,6 +3,9 @@ window.registerTopic({
   categoryKey: "algebra",
   category: "Mathematics • Algebra",
   title: "Reciprocal (1/x)",
+  get defaultColor() {
+    return window.getLabThemeColors().presetPlots[2];
+  },
   genericFormula: String.raw`f(x) = \frac{a}{x + b} + c`,
   description: "Adjust numerator scale a and shifts b and c to explore hyperbola branches, asymptotes, and excluded domain/range values.",
   animated: false,

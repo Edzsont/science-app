@@ -254,7 +254,7 @@
     category: "Mathematics • Algebra",
     title: "Ellipse (Coordinate Geometry)",
     get defaultColor() {
-      return window.getLabThemeColors().presetPlots[2];
+      return window.getLabThemeColors().presetPlots[7];
     },
     genericFormula: String.raw`\frac{(x - h)^2}{a^2} + \frac{(y - k)^2}{b^2} = 1`,
     description: "Drag center C(h; k), semi-axis handles a and b, or point P(x; y) on the ellipse to explore (x − h)²/a² + (y − k)²/b² = 1, foci, eccentricity, and intercepts.",
@@ -372,9 +372,9 @@
 
       const tc = window.getLabThemeColors ? window.getLabThemeColors() : {};
       const plotColor = (p && p.plotColor) || this.defaultColor || tc.defaultPlot;
-      const distColors = window.pickLabDistinctColors
-        ? window.pickLabDistinctColors(plotColor, 3)
-        : [tc.accent || plotColor, tc.accentPoint || plotColor, tc.asymptote || plotColor];
+      const distColors = window.pickLabDetailColors
+        ? window.pickLabDetailColors(plotColor, 3)
+        : [tc.detailPrimary || tc.accentPoint || plotColor, tc.detailSecondary || tc.accent || plotColor, tc.detailTertiary || tc.asymptote || plotColor];
       const colorA = distColors[0];
       const colorB = distColors[1];
       const colorC = distColors[2];
@@ -687,9 +687,9 @@
       const rxPx = e.a * scale;
       const ryPx = e.b * scale;
 
-      const distColors = window.pickLabDistinctColors
-        ? window.pickLabDistinctColors(plotColor, 3)
-        : [tc.accent || plotColor, tc.accentPoint || plotColor, tc.asymptote || plotColor];
+      const distColors = window.pickLabDetailColors
+        ? window.pickLabDetailColors(plotColor, 3)
+        : [tc.detailPrimary || tc.accentPoint || plotColor, tc.detailSecondary || tc.accent || plotColor, tc.detailTertiary || tc.asymptote || plotColor];
       const colorA = distColors[0];
       const colorB = distColors[1];
       const colorC = distColors[2];

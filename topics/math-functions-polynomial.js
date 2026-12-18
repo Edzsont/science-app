@@ -3,6 +3,9 @@ window.registerTopic({
   categoryKey: "algebra",
   category: "Mathematics • Algebra",
   title: "n-th Polynomial",
+  get defaultColor() {
+    return window.getLabThemeColors().presetPlots[6];
+  },
   genericFormula: String.raw`f(x) = a(x + b)^n + c`,
   description: "Adjust degree n, stretch a, and shifts b and c to explore f(x) = a(x + b)ⁿ + c across odd and even powers.",
   animated: false,
