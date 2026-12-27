@@ -1,5 +1,5 @@
 (function () {
-  const { utils, canvas: canvasEngine, gizmo: gizmoModule, pointEditor: pointEditorModule, calc: calcModule } = window.LabCore;
+  const { utils, canvas: canvasEngine, gizmo: gizmoModule, pointEditor: pointEditorModule, calc: calcModule, auth: authModule } = window.LabCore;
   const {
     t,
     translateOrFallback,
@@ -60,6 +60,9 @@
   const simSpeedPresetBtns = Array.from(document.querySelectorAll(".sim-speed-btn"));
   const langSelect = document.getElementById("langSelect");
   const themeToggleBtn = document.getElementById("themeToggleBtn");
+  const inspectorEl = document.querySelector(".inspector");
+  const physicsLockOverlay = document.getElementById("physicsLockOverlay");
+  const physicsLockSignInBtn = document.getElementById("physicsLockSignInBtn");
   const workspaceEl = document.querySelector(".workspace");
   const sidebarEl = document.getElementById("sidebar");
   const sidebarResizerEl = document.getElementById("sidebarResizer");
@@ -3221,6 +3224,7 @@
     detailDefaultsCache = {};
     setupMultiCanvases(activeTopic);
     updateGizmoToggleUI();
+    updatePhysicsLockState();
 
     persistActiveEntry(entry);
     ensureEntryAncestorsExpanded(entry);
@@ -5230,7 +5234,8 @@
   });
 
   // Theme Toggle (Light / Dark)
-  function applyTheme(theme) {
+  function applyTheme(theme, options) {
+    const opts = options || {};
     const next = theme === "light" ? "light" : "dark";
     const prevPresets = getPresetColors();
     document.documentElement.dataset.theme = next;
@@ -5242,6 +5247,9 @@
       themeToggleBtn.querySelectorAll("[data-theme-opt]").forEach(el => {
         el.classList.toggle("active", el.dataset.themeOpt === next);
       });
+    }
+    if (!opts.skipSync && authDrawerCtrl && typeof authDrawerCtrl.syncPreference === "function") {
+      authDrawerCtrl.syncPreference("theme", next);
     }
     const nextPresets = getPresetColors();
     if (prevPresets.length > 0 && nextPresets.length === prevPresets.length) {
@@ -5315,6 +5323,45 @@
     return "dark";
   }
 
+  let authDrawerCtrl = null;
+  let isApplyingRemotePrefs = false;
+
+  function isActivePhysicsLocked() {
+    if (!activeEntry || activeEntry.subjectKey !== "physics") return false;
+    return !(authDrawerCtrl && authDrawerCtrl.hasCompletedProfile());
+  }
+
+  function updatePhysicsLockState() {
+    const locked = isActivePhysicsLocked();
+    if (canvasWrapperEl) {
+      canvasWrapperEl.classList.toggle("physics-locked", locked);
+    }
+    if (inspectorEl) {
+      inspectorEl.classList.toggle("physics-locked", locked);
+      if (locked) {
+        inspectorEl.setAttribute("inert", "");
+      } else {
+        inspectorEl.removeAttribute("inert");
+      }
+    }
+    if (simTransportControls) {
+      if (locked) {
+        simTransportControls.setAttribute("inert", "");
+      } else {
+        simTransportControls.removeAttribute("inert");
+      }
+    }
+    if (physicsLockOverlay) {
+      physicsLockOverlay.hidden = !locked;
+    }
+  }
+
+  if (physicsLockSignInBtn) {
+    physicsLockSignInBtn.addEventListener("click", () => {
+      if (authDrawerCtrl) authDrawerCtrl.openSignIn();
+    });
+  }
+
   if (themeToggleBtn) {
     themeToggleBtn.addEventListener("click", (e) => {
       const opt = e.target.closest("[data-theme-opt]");
@@ -5378,6 +5425,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.code === "Space" || e.key === " ") {
+      if (isActivePhysicsLocked()) return;
       if (!activeTopic || !activeTopic.animated) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isEditableTarget(e.target)) return;
@@ -5394,6 +5442,9 @@
     }
 
     if (e.key === "Escape") {
+      if (authDrawerCtrl && authDrawerCtrl.handleEscape()) {
+        return;
+      }
       if (editingTabIndex !== -1) {
         editingTabIndex = -1;
         renderParamTabs();
@@ -5418,6 +5469,7 @@
     }
 
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isActivePhysicsLocked()) return;
     if (!activeTopic || !supportsCoordinateZoom(activeTopic)) return;
     if (isInteractiveInputTarget(e.target)) return;
 
@@ -5513,6 +5565,10 @@
     }
 
     calcDrawerCtrl.refreshLocale();
+    if (authDrawerCtrl) authDrawerCtrl.refreshLocale();
+    if (!isApplyingRemotePrefs && authDrawerCtrl && typeof authDrawerCtrl.syncPreference === "function") {
+      authDrawerCtrl.syncPreference("language", applied);
+    }
     requestRender();
   }
 
@@ -5538,12 +5594,42 @@
 
   // Boot app
   initLocalization();
-  applyTheme(getSavedTheme());
+  applyTheme(getSavedTheme(), { skipSync: true });
+  if (authModule && typeof authModule.initAuthDrawer === "function") {
+    authDrawerCtrl = authModule.initAuthDrawer({
+      onAuthStateChange: () => {
+        updatePhysicsLockState();
+      },
+      onPreferencesLoaded: (prefs) => {
+        if (!prefs) return;
+        isApplyingRemotePrefs = true;
+        try {
+          if (prefs.theme === "light" || prefs.theme === "dark") {
+            applyTheme(prefs.theme, { skipSync: true });
+          }
+          if ((prefs.language === "en" || prefs.language === "hu") && window.LabI18n) {
+            if (window.LabI18n.getLanguage() !== prefs.language) {
+              switchLanguage(prefs.language);
+            }
+          }
+        } finally {
+          isApplyingRemotePrefs = false;
+        }
+      },
+      getCurrentPreferences: () => ({
+        theme: getSavedTheme(),
+        language: window.LabI18n && typeof window.LabI18n.getLanguage === "function"
+          ? window.LabI18n.getLanguage()
+          : "en"
+      })
+    });
+  }
   buildSidebar();
   const initialEntry = getSavedEntry();
   if (initialEntry) {
     selectEntry(initialEntry);
   }
+  updatePhysicsLockState();
   if (!window.katex) {
     window.addEventListener("load", () => {
       renderGenericFormula();
