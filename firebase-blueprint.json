@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile storing plain Unicode username, uniqueness reservation reference, username change cooldown metadata, avatar preference, and synced theme/language settings. No real name or email is stored.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Display username (plain, no @ prefix). 5 to 24 chars, at least 5 letters or numbers, Unicode letters, ASCII digits, dot, underscore, hyphen, and single spaces.",
+          "minLength": 5,
+          "maxLength": 24,
+          "pattern": "^[\\p{L}0-9][\\p{L}0-9._\\- ]{3,22}[\\p{L}0-9]$"
+        },
+        "usernameKey": {
+          "type": "string",
+          "description": "Normalized case-insensitive, accent-insensitive uniqueness key with spaces and dots folded to underscores.",
+          "minLength": 5,
+          "maxLength": 48
+        },
+        "reservationId": {
+          "type": "string",
+          "description": "URL-safe deterministic document ID encoding usernameKey in the usernames collection.",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_\\-]+$"
+        },
+        "usernameChangeCount": {
+          "type": "integer",
+          "description": "Number of times the user has changed their username after initial signup (0 = 1 free change remaining; >= 1 = 182-day cooldown between changes)."
+        },
+        "lastUsernameChangedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial signup or most recent username change."
+        },
+        "avatarType": {
+          "type": "string",
+          "description": "Selected profile picture source.",
+          "enum": ["initials", "google", "builtin", "custom"]
+        },
+        "avatarValue": {
+          "type": "string",
+          "description": "Empty for initials, HTTPS URL for Google photo, /assets/avatars/<file> for built-in avatar, or resized 128x128 base64 data URL (<= 45000 chars) for custom upload.",
+          "maxLength": 45000
+        },
+        "avatarColor": {
+          "type": "string",
+          "description": "Hex background color used for initials avatars and fallback rendering.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "theme": {
+          "type": "string",
+          "description": "Synced lab color theme.",
+          "enum": ["light", "dark"]
+        },
+        "language": {
+          "type": "string",
+          "description": "Synced lab UI language.",
+          "enum": ["en", "hu"]
+        },
+        "providerId": {
+          "type": "string",
+          "description": "Authentication provider identifier (Google only).",
+          "enum": ["google.com"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when the user signed up."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of most recent profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "usernameKey",
+        "reservationId",
+        "usernameChangeCount",
+        "lastUsernameChangedAt",
+        "avatarType",
+        "avatarValue",
+        "avatarColor",
+        "theme",
+        "language",
+        "providerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Uniqueness lock document keyed by deterministic URL-safe encoding of normalized usernameKey. Stores no email, real name, or photo.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this username reservation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Display username associated with this reservation.",
+          "minLength": 5,
+          "maxLength": 24,
+          "pattern": "^[\\p{L}0-9][\\p{L}0-9._\\- ]{3,22}[\\p{L}0-9]$"
+        },
+        "usernameKey": {
+          "type": "string",
+          "description": "Normalized case-insensitive, accent-insensitive key with spaces and dots folded to underscores.",
+          "minLength": 5,
+          "maxLength": 48
+        },
+        "providerId": {
+          "type": "string",
+          "description": "Authentication provider identifier (Google only).",
+          "enum": ["google.com"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when this reservation was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "usernameKey",
+        "providerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only profile document storing username, change cooldown state, avatar choice, and synced theme/language preferences."
+    },
+    "/usernames/{reservationId}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Global uniqueness reservation keyed by URL-safe base64url of usernameKey. Supports signed-in single-document get availability checks only; list is denied."
+    }
+  }
+}

@@ -97,6 +97,45 @@ app.use(async (req, res, next) => {
   }
 });
 
+const AVATARS_DIR = path.join(ROOT_DIR, "assets", "avatars");
+const AVATAR_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif"]);
+const SAFE_AVATAR_NAME = /^[A-Za-z0-9._-]+$/;
+
+function formatAvatarLabel(filename) {
+  const base = filename.replace(/\.[^.]+$/, "").replace(/^\d+[-_.\s]*/, "");
+  const words = base.replace(/[-_]+/g, " ").trim();
+  if (!words) return filename;
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+app.get("/api/avatars", async (_req, res) => {
+  try {
+    const entries = await fs.promises.readdir(AVATARS_DIR, { withFileTypes: true });
+    const avatars = entries
+      .filter(entry => entry.isFile())
+      .map(entry => entry.name)
+      .filter(name => !name.startsWith(".") && SAFE_AVATAR_NAME.test(name))
+      .filter(name => AVATAR_EXTS.has(path.extname(name).toLowerCase()))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }))
+      .slice(0, 60)
+      .map(filename => ({
+        id: filename.replace(/\.[^.]+$/, ""),
+        filename,
+        label: formatAvatarLabel(filename),
+        url: `/assets/avatars/${filename}`
+      }));
+    res.setHeader("Cache-Control", "no-cache");
+    res.json({ avatars });
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      res.setHeader("Cache-Control", "no-cache");
+      res.json({ avatars: [] });
+      return;
+    }
+    res.status(500).json({ avatars: [] });
+  }
+});
+
 app.use(express.static(ROOT_DIR, {
   maxAge: "1h",
   setHeaders(res, filePath) {
