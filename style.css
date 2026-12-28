@@ -2397,6 +2397,49 @@ input[type="range"] {
   font-variant-numeric: tabular-nums;
 }
 
+.scale-live-expr.scale-shape-expr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scale-shape-term {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  line-height: 1;
+}
+
+.scale-shape-count {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.scale-shape-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.scale-shape-op {
+  color: var(--text-muted);
+  font-weight: 600;
+  padding: 0 2px;
+}
+
+.scale-shape-rel {
+  color: var(--primary);
+  font-weight: 800;
+  padding: 0 5px;
+}
+
+.scale-shape-empty {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
 .scale-status-row {
   margin-top: 8px;
   display: flex;
@@ -2414,11 +2457,49 @@ input[type="range"] {
 .scale-status-row.is-balanced {
   color: var(--success);
   border-color: var(--success);
-  background: rgba(44, 234, 163, 0.1);
+  background: rgba(44, 234, 163, 0.12);
 }
 
 :root[data-theme="light"] .scale-status-row.is-balanced {
+  color: #047857;
+  border-color: #059669;
   background: rgba(5, 150, 105, 0.1);
+}
+
+.scale-status-row.is-slight {
+  color: #facc15;
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.12);
+}
+
+:root[data-theme="light"] .scale-status-row.is-slight {
+  color: #a16207;
+  border-color: #ca8a04;
+  background: rgba(234, 179, 8, 0.12);
+}
+
+.scale-status-row.is-medium {
+  color: #fb923c;
+  border-color: #fb923c;
+  background: rgba(251, 146, 60, 0.13);
+}
+
+:root[data-theme="light"] .scale-status-row.is-medium {
+  color: #c2410c;
+  border-color: #ea580c;
+  background: rgba(249, 115, 22, 0.11);
+}
+
+.scale-status-row.is-very {
+  color: #f87171;
+  border-color: #f87171;
+  background: rgba(248, 113, 113, 0.13);
+}
+
+:root[data-theme="light"] .scale-status-row.is-very {
+  color: #b91c1c;
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.1);
 }
 
 .scale-status-row.is-tilted {
@@ -2430,4 +2511,12 @@ input[type="range"] {
 .scale-status-diff {
   color: var(--text);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.scale-status-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }

@@ -2151,7 +2151,7 @@
           activeTopic.onParamChange(activeTopic.animated ? committedSimParams : params, simState);
         }
         if (typeof activeTopic.onReset === "function") {
-          activeTopic.onReset(activeTopic.animated ? committedSimParams : params, simState);
+          activeTopic.onReset(activeTopic.animated ? committedSimParams : params, simState, createTopicPointerHelpers());
         }
         if (activeTopic.animated && activeTopic.init) {
           simState = activeTopic.init(committedSimParams);
@@ -5477,6 +5477,11 @@
     }
 
     if (e.key === "Escape") {
+      if (activeTopic && typeof activeTopic.onKeyDown === "function") {
+        if (activeTopic.onKeyDown(e, params, simState, createTopicPointerHelpers())) {
+          return;
+        }
+      }
       if (editingTabIndex !== -1) {
         editingTabIndex = -1;
         renderParamTabs();
