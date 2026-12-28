@@ -105,12 +105,14 @@ window.LabI18n.registerLocale("en", {
   subgroups: {
     functions: "Functions",
     coordGeometry: "Coordinate Geometry",
-    trigonometry: "Trigonometry"
+    trigonometry: "Trigonometry",
+    equations: "Equations"
   },
   categories: {
     functions: "Mathematics · Functions",
     coordGeometry: "Mathematics · Coordinate Geometry",
     trigonometry: "Mathematics · Trigonometry",
+    equations: "Mathematics · Equations",
     physics: "Physics",
     algebra: "Mathematics · Algebra",
     expLog: "Mathematics · Exp & Log",
@@ -563,6 +565,35 @@ window.LabI18n.registerLocale("en", {
         j: "Jerk (j = da/dt)",
         duration: "Time Window (T)"
       }
+    },
+    "balance-scale": {
+      title: "Balance Scale",
+      description: "Drag geometric weights onto the left and right plates to compare their total mass in kilograms. Drag a weight off a plate or click it to remove it.",
+      sliders: {
+        wCircle: "Circle Weight",
+        wTriangle: "Triangle Weight",
+        wSquare: "Square Weight",
+        wHexagon: "Hexagon Weight"
+      },
+      shapes: {
+        circle: { one: "circle", many: "circles", label: "Circle" },
+        triangle: { one: "triangle", many: "triangles", label: "Triangle" },
+        square: { one: "square", many: "squares", label: "Square" },
+        hexagon: { one: "hexagon", many: "hexagons", label: "Hexagon" }
+      },
+      empty: "Empty",
+      leftPlate: "Left",
+      rightPlate: "Right",
+      clearPlates: "Clear plates",
+      trayHint: "Drag shapes onto the plates · Drag off or click a placed shape to remove",
+      plateFull: "Max {n} weights per plate",
+      statusBalanced: "Balanced (=)",
+      statusLeftHeavier: "Left heavier (>)",
+      statusRightHeavier: "Right heavier (<)",
+      diffLabel: "Δ = {diff} kg",
+      lineShapesLabel: "Shapes",
+      lineNumericLabel: "Calculation",
+      lineTotalLabel: "Total"
     }
   }
 });

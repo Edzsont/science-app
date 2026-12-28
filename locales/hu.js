@@ -105,12 +105,14 @@ window.LabI18n.registerLocale("hu", {
   subgroups: {
     functions: "Függvények",
     coordGeometry: "Koordinátageometria",
-    trigonometry: "Trigonometria"
+    trigonometry: "Trigonometria",
+    equations: "Egyenletek"
   },
   categories: {
     functions: "Matematika · Függvények",
     coordGeometry: "Matematika · Koordinátageometria",
     trigonometry: "Matematika · Trigonometria",
+    equations: "Matematika · Egyenletek",
     physics: "Fizika",
     algebra: "Matematika · Algebra",
     expLog: "Matematika · Exp. és Log.",
@@ -563,6 +565,35 @@ window.LabI18n.registerLocale("hu", {
         j: "Rántás (j = da/dt)",
         duration: "Időtartam (T)"
       }
+    },
+    "balance-scale": {
+      title: "Mérleg",
+      description: "Húzz geometriai súlyokat a bal és a jobb serpenyőbe, és hasonlítsd össze az össztömegüket kilogrammban. Eltávolításhoz húzd le a súlyt a serpenyőről, vagy kattints rá.",
+      sliders: {
+        wCircle: "Kör tömege",
+        wTriangle: "Háromszög tömege",
+        wSquare: "Négyzet tömege",
+        wHexagon: "Hatszög tömege"
+      },
+      shapes: {
+        circle: { one: "kör", many: "kör", label: "Kör" },
+        triangle: { one: "háromszög", many: "háromszög", label: "Háromszög" },
+        square: { one: "négyzet", many: "négyzet", label: "Négyzet" },
+        hexagon: { one: "hatszög", many: "hatszög", label: "Hatszög" }
+      },
+      empty: "Üres",
+      leftPlate: "Bal",
+      rightPlate: "Jobb",
+      clearPlates: "Serpenyők ürítése",
+      trayHint: "Húzd a formákat a serpenyőkbe · Eltávolításhoz húzd le vagy kattints rá",
+      plateFull: "Legfeljebb {n} súly serpenyőnként",
+      statusBalanced: "Egyensúly (=)",
+      statusLeftHeavier: "Bal nehezebb (>)",
+      statusRightHeavier: "Jobb nehezebb (<)",
+      diffLabel: "Δ = {diff} kg",
+      lineShapesLabel: "Formák",
+      lineNumericLabel: "Részletezés",
+      lineTotalLabel: "Összesen"
     }
   }
 });

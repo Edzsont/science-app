@@ -2319,3 +2319,115 @@ input[type="range"] {
   font-size: 1.08em;
   line-height: 1;
 }
+
+/* ─── Balance Scale Topic ─── */
+
+.scale-extra-controls {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.scale-clear-btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+}
+
+.scale-clear-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--surface-alt);
+}
+
+.scale-clear-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.scale-live-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.scale-live-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.scale-live-row.is-total {
+  background: var(--surface-alt);
+  border-color: var(--primary);
+}
+
+.scale-live-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.scale-live-expr {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.scale-live-expr.is-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+.scale-status-row {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.scale-status-row.is-balanced {
+  color: var(--success);
+  border-color: var(--success);
+  background: rgba(44, 234, 163, 0.1);
+}
+
+:root[data-theme="light"] .scale-status-row.is-balanced {
+  background: rgba(5, 150, 105, 0.1);
+}
+
+.scale-status-row.is-tilted {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.scale-status-diff {
+  color: var(--text);
+  font-weight: 600;
+}
