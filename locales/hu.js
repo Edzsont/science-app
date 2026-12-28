@@ -585,7 +585,8 @@ window.LabI18n.registerLocale("hu", {
       leftPlate: "Bal",
       rightPlate: "Jobb",
       clearPlates: "Serpenyők ürítése",
-      trayHint: "Kattints vagy húzd az elhelyezéshez/áthelyezéshez · Lehúzás vagy duplakatt törli · Esc törli a kijelölést",
+      trayHint: "Kattints/húzd · +/− kapcsoló negatív tömegre vált · Duplakatt törli · Esc törli a kijelölést",
+      trayHintShort: "+/− negatív · Duplakatt törli",
       plateFull: "Legfeljebb {n} súly serpenyőnként",
       statusBalanced: "Egyensúly (=)",
       statusLeftHeavier: "Bal nehezebb (>)",
@@ -596,7 +597,8 @@ window.LabI18n.registerLocale("hu", {
       diffLabel: "Δ = {diff} kg",
       lineShapesLabel: "Formák",
       lineNumericLabel: "Részletezés",
-      lineTotalLabel: "Összesen"
+      lineTotalLabel: "Összesen",
+      negativeTag: "negatív"
     }
   }
 });

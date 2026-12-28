@@ -585,7 +585,8 @@ window.LabI18n.registerLocale("en", {
       leftPlate: "Left",
       rightPlate: "Right",
       clearPlates: "Clear plates",
-      trayHint: "Click or drag to place/move · Drag off or double-click to remove · Esc cancels selection",
+      trayHint: "Click/drag to place · +/− switch flips mass negative · Double-click removes · Esc cancels",
+      trayHintShort: "+/− negative · Double-click removes",
       plateFull: "Max {n} weights per plate",
       statusBalanced: "Balanced (=)",
       statusLeftHeavier: "Left heavier (>)",
@@ -596,7 +597,8 @@ window.LabI18n.registerLocale("en", {
       diffLabel: "Δ = {diff} kg",
       lineShapesLabel: "Shapes",
       lineNumericLabel: "Calculation",
-      lineTotalLabel: "Total"
+      lineTotalLabel: "Total",
+      negativeTag: "negative"
     }
   }
 });

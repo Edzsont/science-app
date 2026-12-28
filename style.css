@@ -2423,6 +2423,38 @@ input[type="range"] {
   vertical-align: middle;
 }
 
+.scale-shape-icon.is-negative {
+  filter: drop-shadow(0 0 2.6px rgba(56, 189, 248, 0.78)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.85));
+}
+
+.scale-shape-icon.is-negative.is-void-triangle {
+  filter: drop-shadow(0 0 2.6px rgba(251, 191, 36, 0.8)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.85));
+}
+
+.scale-shape-icon.is-negative.is-void-square {
+  filter: drop-shadow(0 0 2.6px rgba(52, 211, 153, 0.8)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.85));
+}
+
+.scale-shape-icon.is-negative.is-void-hexagon {
+  filter: drop-shadow(0 0 2.6px rgba(251, 113, 133, 0.82)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.85));
+}
+
+:root[data-theme="light"] .scale-shape-icon.is-negative {
+  filter: drop-shadow(0 0 2.4px rgba(14, 165, 233, 0.7)) drop-shadow(0 0 4px rgba(15, 23, 42, 0.5));
+}
+
+:root[data-theme="light"] .scale-shape-icon.is-negative.is-void-triangle {
+  filter: drop-shadow(0 0 2.4px rgba(245, 158, 11, 0.72)) drop-shadow(0 0 4px rgba(15, 23, 42, 0.5));
+}
+
+:root[data-theme="light"] .scale-shape-icon.is-negative.is-void-square {
+  filter: drop-shadow(0 0 2.4px rgba(16, 185, 129, 0.72)) drop-shadow(0 0 4px rgba(15, 23, 42, 0.5));
+}
+
+:root[data-theme="light"] .scale-shape-icon.is-negative.is-void-hexagon {
+  filter: drop-shadow(0 0 2.4px rgba(244, 63, 94, 0.72)) drop-shadow(0 0 4px rgba(15, 23, 42, 0.5));
+}
+
 .scale-shape-op {
   color: var(--text-muted);
   font-weight: 600;
