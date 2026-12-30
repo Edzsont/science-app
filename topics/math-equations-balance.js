@@ -869,17 +869,21 @@
   }
 
   function computePlateMetrics(pan, count, isNeg) {
-    const cols = pan.w < 138 ? 3 : 4;
+    const safeCount = Math.max(1, count);
+    const isNarrow = pan.w < 138;
+    const baseCols = isNarrow ? 3 : 4;
+    const maxCols = isNarrow ? 5 : 6;
+    const cols = safeCount <= baseCols ? baseCols : Math.min(maxCols, safeCount);
     const gap = pan.isCompact ? 3 : 4;
-    const usableW = pan.w * 0.88;
-    const maxSizeByW = (usableW - (cols - 1) * gap) / cols;
-    const rowsNeeded = Math.max(1, Math.ceil(Math.max(1, count) / cols));
+    const usableW = pan.w * 0.90;
+    const maxSizeByBaseW = (usableW - (baseCols - 1) * gap) / baseCols;
+    const rowsNeeded = Math.max(1, Math.ceil(safeCount / cols));
     const maxSizeByH = pan.isCompact
       ? (rowsNeeded >= 3 ? 19 : (rowsNeeded === 2 ? 23 : 29))
       : (rowsNeeded >= 4 ? 28 : (rowsNeeded === 3 ? 34 : 40));
     const minSize = pan.isCompact ? 18 : 22;
     let rowStepFactor = pan.isCompact ? 0.82 : 0.86;
-    let size = Math.max(minSize, Math.min(maxSizeByH, Math.floor(Math.min(maxSizeByW, maxSizeByH))));
+    let size = Math.max(minSize, Math.min(maxSizeByH, Math.floor(Math.min(maxSizeByBaseW, maxSizeByH))));
 
     // Tighten the lower (negative) lane smoothly so multi-row stacks stay clear of the bottom hint
     if (isNeg && pan.zoneBottom !== undefined) {
@@ -893,19 +897,25 @@
       }
     }
 
+    const naturalStep = size + gap;
+    const nonOverlapW = (cols - 1) * naturalStep + size;
+    const colStep = cols > 1 && nonOverlapW > usableW
+      ? Math.max(size * 0.56, (usableW - size) / (cols - 1))
+      : naturalStep;
+
     const r = size * 0.5;
     const rowStep = size * rowStepFactor;
-    return { cols, gap, size, r, rowStep };
+    return { cols, gap, colStep, size, r, rowStep };
   }
 
   function getSlotPosition(pan, slotIdx, totalSlots, metrics, type, isNeg) {
-    const { cols, gap, size, r, rowStep } = metrics;
+    const { cols, colStep, size, r, rowStep } = metrics;
     const row = Math.floor(slotIdx / cols);
     const colInRow = slotIdx % cols;
     const itemsInThisRow = Math.min(cols, totalSlots - row * cols);
-    const rowW = itemsInThisRow * size + (itemsInThisRow - 1) * gap;
+    const rowW = (itemsInThisRow - 1) * colStep + size;
     const startX = pan.cx - rowW * 0.5 + r;
-    const cx = startX + colInRow * (size + gap);
+    const cx = startX + colInRow * colStep;
     let cy;
     if (isNeg) {
       // Negative void weights sit with their flat horizontal side flush underneath the plate slab
@@ -1179,10 +1189,24 @@
     return null;
   }
 
-  function hitTestPlacedItem(layout, x, y) {
+  function hitTestPlacedItem(layout, x, y, state) {
     if (!layout) return null;
+    const sel = state && state.selected && state.selected.source !== "tray" ? state.selected : null;
+    const hov = state && !state.drag && state.hoverItem && state.hoverItem.kind === "placed" ? state.hoverItem : null;
+    const isElevated = (item) =>
+      (sel && sel.source === item.side && sel.index === item.index) ||
+      (hov && hov.side === item.side && hov.index === item.index);
+
     for (let i = layout.placedItems.length - 1; i >= 0; i--) {
       const item = layout.placedItems[i];
+      if (!isElevated(item)) continue;
+      if (Math.hypot(x - item.cx, y - item.cy) <= item.r * 1.15) {
+        return item;
+      }
+    }
+    for (let i = layout.placedItems.length - 1; i >= 0; i--) {
+      const item = layout.placedItems[i];
+      if (isElevated(item)) continue;
       if (Math.hypot(x - item.cx, y - item.cy) <= item.r * 1.15) {
         return item;
       }
@@ -1451,12 +1475,32 @@
       ctx.restore();
     }
 
-    // Draw placed weights above (+) and flush underneath (-) the plate
+    // Draw placed weights above (+) and flush underneath (-) the plate, elevating hovered/selected on top
+    const elevatedItems = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const isDraggedOut = drag && drag.source === item.side && drag.index === item.index && drag.moved >= CLICK_DRAG_THRESHOLD;
       const isItemHovered = !drag && hoverItem && hoverItem.kind === "placed" && hoverItem.side === item.side && hoverItem.index === item.index;
       const isSelected = Boolean(sel && sel.source === item.side && sel.index === item.index);
+      if (isItemHovered || isSelected) {
+        elevatedItems.push({ item, isItemHovered, isSelected });
+        continue;
+      }
+      const isDraggedOut = drag && drag.source === item.side && drag.index === item.index && drag.moved >= CLICK_DRAG_THRESHOLD;
+      const neg = Boolean(item.negative);
+      const signedVal = getItemSignedWeight(params, item);
+      drawWeightShape(ctx, item.type, item.cx, item.cy, item.r, signedVal, palette, {
+        alpha: isDraggedOut ? 0.25 : 1,
+        hovered: false,
+        selected: false,
+        shadow: !isDraggedOut,
+        negative: neg,
+        skipAura: neg,
+        voidPhase
+      });
+    }
+    for (let i = 0; i < elevatedItems.length; i++) {
+      const { item, isItemHovered, isSelected } = elevatedItems[i];
+      const isDraggedOut = drag && drag.source === item.side && drag.index === item.index && drag.moved >= CLICK_DRAG_THRESHOLD;
       const neg = Boolean(item.negative);
       const signedVal = getItemSignedWeight(params, item);
       drawWeightShape(ctx, item.type, item.cx, item.cy, item.r, signedVal, palette, {
@@ -1896,7 +1940,7 @@
       if (!state || !state.layout) return false;
       validateSelection(state);
 
-      const placed = hitTestPlacedItem(state.layout, x, y);
+      const placed = hitTestPlacedItem(state.layout, x, y, state);
       if (placed) {
         state.drag = {
           source: placed.side,
@@ -2023,7 +2067,7 @@
         return true;
       }
 
-      const placed = hitTestPlacedItem(state.layout, x, y);
+      const placed = hitTestPlacedItem(state.layout, x, y, state);
       let nextHover = null;
       let nextHoverToggle = null;
       if (placed) {
@@ -2186,7 +2230,7 @@
       }
 
       const overToggle = state.layout && hitTestTrayToggle(state.layout, x, y);
-      const overItem = !overToggle && state.layout && (hitTestPlacedItem(state.layout, x, y) || hitTestTrayItem(state.layout, x, y));
+      const overItem = !overToggle && state.layout && (hitTestPlacedItem(state.layout, x, y, state) || hitTestTrayItem(state.layout, x, y));
       const overPlate = !overToggle && !overItem && state.selected && state.layout ? hitTestDropPlate(state.layout, x, y) : null;
       const validOverPlate = overPlate && (state.selected.source === "tray" || state.selected.source !== overPlate);
       state.hoverToggle = overToggle ? overToggle.type : null;
