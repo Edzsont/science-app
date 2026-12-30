@@ -868,7 +868,7 @@
     ctx.closePath();
   }
 
-  function computePlateMetrics(pan, count) {
+  function computePlateMetrics(pan, count, isNeg) {
     const cols = pan.w < 138 ? 3 : 4;
     const gap = pan.isCompact ? 3 : 4;
     const usableW = pan.w * 0.88;
@@ -878,9 +878,23 @@
       ? (rowsNeeded >= 3 ? 19 : (rowsNeeded === 2 ? 23 : 29))
       : (rowsNeeded >= 4 ? 28 : (rowsNeeded === 3 ? 34 : 40));
     const minSize = pan.isCompact ? 18 : 22;
-    const size = Math.max(minSize, Math.min(maxSizeByH, Math.floor(Math.min(maxSizeByW, maxSizeByH))));
+    let rowStepFactor = pan.isCompact ? 0.82 : 0.86;
+    let size = Math.max(minSize, Math.min(maxSizeByH, Math.floor(Math.min(maxSizeByW, maxSizeByH))));
+
+    // Tighten the lower (negative) lane smoothly so multi-row stacks stay clear of the bottom hint
+    if (isNeg && pan.zoneBottom !== undefined) {
+      const availBelow = Math.max(20, pan.zoneBottom - (pan.y + pan.depth));
+      rowStepFactor = pan.isCompact ? 0.72 : (rowsNeeded >= 3 ? 0.74 : 0.80);
+      const heightFactor = 0.92 + (rowsNeeded - 1) * rowStepFactor;
+      const fitSize = Math.floor(availBelow / heightFactor);
+      if (fitSize < size) {
+        const lowerFloor = pan.isCompact ? 14 : 16;
+        size = Math.max(lowerFloor, fitSize);
+      }
+    }
+
     const r = size * 0.5;
-    const rowStep = size * (pan.isCompact ? 0.82 : 0.86);
+    const rowStep = size * rowStepFactor;
     return { cols, gap, size, r, rowStep };
   }
 
@@ -908,7 +922,7 @@
     const remCount = laneItems.length;
     if (remCount === 0) return 0;
 
-    const metrics = computePlateMetrics(pan, remCount);
+    const metrics = computePlateMetrics(pan, remCount, isNeg);
     const numRows = Math.ceil(remCount / metrics.cols);
 
     if (isNeg) {
@@ -985,15 +999,20 @@
     const beamHalf = Math.min(220, maxBeamByWidth);
     const panDepth = isCompact ? 24 : 30;
 
-    // Position the double-sided plate near the vertical midpoint between hinge and base
-    // so both positive weights (above) and negative void weights (below) have balanced clearance
+    // Hang balanced plates ~65% down from pivot toward base across all aspect ratios,
+    // including wide-short canvases where beam tilt is large relative to height.
+    // End hinges sit far outside the centered top status pill, so pivotY only needs
+    // minimal edge clearance at max upward tilt.
     const baseY = height - 46;
     const bottomLimit = isCompact ? baseY - 4 : baseY - 12;
     const maxVerticalTilt = beamHalf * Math.sin(MAX_TILT_RAD);
-    const pivotY = Math.max(isCompact ? 86 : 92, Math.ceil(54 + maxVerticalTilt));
+    const pivotY = Math.max(isCompact ? 80 : 88, Math.ceil(36 + maxVerticalTilt));
     const lowestHingeY = pivotY + maxVerticalTilt;
-    const usableVerticalRoom = Math.max(88, bottomLimit - panDepth - lowestHingeY);
-    const dropLen = Math.floor(usableVerticalRoom * 0.52);
+    const standSpan = Math.max(120, bottomLimit - pivotY);
+    const targetDrop = Math.floor(standSpan * 0.65);
+    const minBelowAtMaxTilt = isCompact ? 16 : (standSpan < 380 ? 20 : 44);
+    const maxSafeDrop = Math.max(60, Math.floor(bottomLimit - panDepth - lowestHingeY - minBelowAtMaxTilt));
+    const dropLen = Math.min(targetDrop, maxSafeDrop);
 
     const angle = state.currentAngle || 0;
     const cosA = Math.cos(angle);
@@ -1005,7 +1024,7 @@
     const makePan = (side, hinge) => {
       const y = hinge.y + dropLen;
       const topZoneY = Math.min(hinge.y - 4, pivotY - maxVerticalTilt + 6);
-      const bottomZoneY = Math.max(y + panDepth + (isCompact ? 44 : 112), bottomLimit);
+      const bottomZoneY = Math.max(y + panDepth + (isCompact ? 28 : 66), bottomLimit);
       return {
         side,
         hx: hinge.x,
@@ -1048,7 +1067,7 @@
       if (showPreview) {
         const laneInsertPos = computeLaneInsertPos(laneItems, pan, drag.x, drag.y, isNeg);
         const totalSlots = laneItems.length + 1;
-        const metrics = computePlateMetrics(pan, totalSlots);
+        const metrics = computePlateMetrics(pan, totalSlots, isNeg);
 
         let ptr = 0;
         for (let slot = 0; slot < totalSlots; slot++) {
@@ -1073,7 +1092,7 @@
       }
 
       if (laneItems.length === 0) return;
-      const metrics = computePlateMetrics(pan, laneItems.length);
+      const metrics = computePlateMetrics(pan, laneItems.length, isNeg);
       for (let i = 0; i < laneItems.length; i++) {
         const entry = laneItems[i];
         const pos = getSlotPosition(pan, i, laneItems.length, metrics, entry.type, isNeg);
@@ -1636,7 +1655,7 @@
     const pillW = Math.min(maxPillW, textW + 30);
     const pillH = 30;
     const pillX = layout.cx - pillW * 0.5;
-    const pillY = 16;
+    const pillY = 12;
 
     roundedRectPath(ctx, pillX, pillY, pillW, pillH, 15);
     ctx.fillStyle = palette.surface;
@@ -2256,9 +2275,6 @@
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
 
-      // Top status badge centered over the scale area
-      drawStatusBadgeTop(ctx, layout, sev, palette);
-
       // Scale structure
       drawStand(ctx, layout, palette);
 
@@ -2291,6 +2307,9 @@
 
       // Beam & fulcrum badge on top of suspension anchors
       drawBeamAndPivot(ctx, layout, state.currentAngle, sev, palette);
+
+      // Top status badge centered above the scale (drawn after beam so text is always crisp)
+      drawStatusBadgeTop(ctx, layout, sev, palette);
 
       // Vertical shape tray on left side + bottom hint under the scale
       drawTray(ctx, layout, params, state, palette, voidPhase);
