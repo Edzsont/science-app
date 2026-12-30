@@ -588,6 +588,8 @@ window.LabI18n.registerLocale("en", {
       trayHint: "Click/drag to place · +/− switch flips mass negative · Double-click removes · Esc cancels",
       trayHintShort: "+/− negative · Double-click removes",
       plateFull: "Max {n} weights per plate",
+      plateFullPos: "Max {n} positive weights",
+      plateFullNeg: "Max {n} negative weights",
       statusBalanced: "Balanced (=)",
       statusLeftHeavier: "Left heavier (>)",
       statusRightHeavier: "Right heavier (<)",

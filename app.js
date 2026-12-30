@@ -5290,8 +5290,12 @@
       typeof activeTopic.needsAnimationFrame === "function" &&
       activeTopic.needsAnimationFrame(simState)
     );
+    const topicShouldDraw = topicAnimating && (
+      typeof activeTopic.shouldRenderFrame !== "function" ||
+      activeTopic.shouldRenderFrame(simState, timestamp)
+    );
 
-    if (needsRender || continuous || topicAnimating) {
+    if (needsRender || continuous || topicShouldDraw) {
       needsRender = false;
       drawScene(dt, continuous);
     }
@@ -5309,6 +5313,12 @@
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       lastTimestamp = performance.now();
+      if (
+        shouldAnimateContinuously() ||
+        (activeTopic && typeof activeTopic.needsAnimationFrame === "function" && activeTopic.needsAnimationFrame(simState))
+      ) {
+        scheduleLoop();
+      }
     }
   });
 

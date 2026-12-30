@@ -588,6 +588,8 @@ window.LabI18n.registerLocale("hu", {
       trayHint: "Kattints/húzd · +/− kapcsoló negatív tömegre vált · Duplakatt törli · Esc törli a kijelölést",
       trayHintShort: "+/− negatív · Duplakatt törli",
       plateFull: "Legfeljebb {n} súly serpenyőnként",
+      plateFullPos: "Legfeljebb {n} pozitív súly",
+      plateFullNeg: "Legfeljebb {n} negatív súly",
       statusBalanced: "Egyensúly (=)",
       statusLeftHeavier: "Bal nehezebb (>)",
       statusRightHeavier: "Jobb nehezebb (<)",

@@ -1,5 +1,5 @@
 (function () {
-  const MAX_PER_PLATE = 16;
+  const MAX_PER_LANE = 16;
   const TILT_ANGLES = {
     balanced: 0,
     slight: (8 * Math.PI) / 180,
@@ -135,6 +135,48 @@
       total += getItemSignedWeight(params, plate[i]);
     }
     return Math.round(total * 1000) / 1000;
+  }
+
+  function countLane(plate, isNeg) {
+    if (!Array.isArray(plate)) return 0;
+    const wantNeg = Boolean(isNeg);
+    let n = 0;
+    for (let i = 0; i < plate.length; i++) {
+      if (Boolean(normWeight(plate[i]).negative) === wantNeg) n++;
+    }
+    return n;
+  }
+
+  function getLaneItems(plate, isNeg, excludeIndex) {
+    const out = [];
+    if (!Array.isArray(plate)) return out;
+    const wantNeg = Boolean(isNeg);
+    for (let i = 0; i < plate.length; i++) {
+      if (i === excludeIndex) continue;
+      const w = normWeight(plate[i]);
+      if (w.negative === wantNeg) {
+        out.push({ origIndex: i, type: w.type, negative: w.negative });
+      }
+    }
+    return out;
+  }
+
+  function lanePosToPlateInsertIndex(plate, isNeg, laneInsertPos, excludeIndex) {
+    const wantNeg = Boolean(isNeg);
+    const filtered = [];
+    const laneIndices = [];
+    for (let i = 0; i < plate.length; i++) {
+      if (i === excludeIndex) continue;
+      const w = normWeight(plate[i]);
+      if (w.negative === wantNeg) {
+        laneIndices.push(filtered.length);
+      }
+      filtered.push(w);
+    }
+    if (laneIndices.length === 0) return filtered.length;
+    if (laneInsertPos <= 0) return laneIndices[0];
+    if (laneInsertPos >= laneIndices.length) return laneIndices[laneIndices.length - 1] + 1;
+    return laneIndices[laneInsertPos];
   }
 
   function computeSeverity(leftKg, rightKg) {
@@ -398,20 +440,22 @@
     const stroke = escapeHtml(negative ? (style.rim || style.stroke) : style.stroke);
     const strokeW = negative ? "1.9" : "1.8";
     const cls = negative ? `scale-shape-icon is-negative is-void-${escapeHtml(type)}` : "scale-shape-icon";
+    const gradCy = type === "triangle" ? (negative ? "38%" : "62%") : "50%";
     const defs = negative
-      ? `<defs><radialGradient id="${gradId}" cx="50%" cy="${type === "triangle" ? "62%" : "50%"}" r="${type === "triangle" ? "48%" : "52%"}"><stop offset="0%" stop-color="#ffffff"/><stop offset="10%" stop-color="#e4e4ea"/><stop offset="28%" stop-color="#52525e"/><stop offset="50%" stop-color="#14141a"/><stop offset="70%" stop-color="#000000"/><stop offset="100%" stop-color="#000000"/></radialGradient></defs>`
+      ? `<defs><radialGradient id="${gradId}" cx="50%" cy="${gradCy}" r="${type === "triangle" ? "48%" : "52%"}"><stop offset="0%" stop-color="#ffffff"/><stop offset="10%" stop-color="#e4e4ea"/><stop offset="28%" stop-color="#52525e"/><stop offset="50%" stop-color="#14141a"/><stop offset="70%" stop-color="#000000"/><stop offset="100%" stop-color="#000000"/></radialGradient></defs>`
       : "";
     let inner;
     if (type === "circle") {
       inner = `<circle cx="10" cy="10" r="7.8" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" />`;
     } else if (type === "triangle") {
-      inner = `<polygon points="10,2.2 18.4,17.2 1.6,17.2" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" stroke-linejoin="round" />`;
+      const pts = negative ? "1.6,2.8 18.4,2.8 10,17.8" : "10,2.2 18.4,17.2 1.6,17.2";
+      inner = `<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" stroke-linejoin="round" />`;
     } else if (type === "square") {
       inner = `<rect x="2.6" y="2.6" width="14.8" height="14.8" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" />`;
     } else {
       const pts = [];
       for (let i = 0; i < 6; i++) {
-        const ang = (Math.PI / 3) * i - Math.PI / 6;
+        const ang = (Math.PI / 3) * i;
         pts.push(`${(10 + Math.cos(ang) * 8.2).toFixed(2)},${(10 + Math.sin(ang) * 8.2).toFixed(2)}`);
       }
       inner = `<polygon points="${pts.join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" stroke-linejoin="round" />`;
@@ -465,17 +509,25 @@
     return parts.length > 0 ? parts.join(" + ") : "0";
   }
 
-  function traceShapePath(ctx, type, cx, cy, r) {
+  function traceShapePath(ctx, type, cx, cy, r, inverted) {
     ctx.beginPath();
     if (type === "circle") {
       ctx.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
     } else if (type === "triangle") {
-      const topY = cy - r * 0.94;
-      const botY = cy + r * 0.78;
       const halfW = r * 0.98;
-      ctx.moveTo(cx, topY);
-      ctx.lineTo(cx + halfW, botY);
-      ctx.lineTo(cx - halfW, botY);
+      if (inverted) {
+        const topY = cy - r * 0.78;
+        const botY = cy + r * 0.94;
+        ctx.moveTo(cx - halfW, topY);
+        ctx.lineTo(cx + halfW, topY);
+        ctx.lineTo(cx, botY);
+      } else {
+        const topY = cy - r * 0.94;
+        const botY = cy + r * 0.78;
+        ctx.moveTo(cx, topY);
+        ctx.lineTo(cx + halfW, botY);
+        ctx.lineTo(cx - halfW, botY);
+      }
       ctx.closePath();
     } else if (type === "square") {
       const s = r * 0.86;
@@ -496,7 +548,7 @@
       ctx.closePath();
     } else {
       for (let i = 0; i < 6; i++) {
-        const ang = (Math.PI / 3) * i - Math.PI / 6;
+        const ang = (Math.PI / 3) * i;
         const px = cx + Math.cos(ang) * r * 0.95;
         const py = cy + Math.sin(ang) * r * 0.95;
         if (i === 0) ctx.moveTo(px, py);
@@ -506,82 +558,216 @@
     }
   }
 
-  function drawVoidAura(ctx, cx, cy, sr, voidStyle, isLight, phase) {
+  // Offscreen startup sprite cache (keyed by theme + DPR) eliminates per-frame shadowBlur,
+  // radial gradient creation, and 24-vertex trigonometry spike loops.
+  const SPRITE_SHAPE_R = 40;
+  const SPRITE_SHAPE_PAD = 36;
+  const SPRITE_SHAPE_SIZE = (SPRITE_SHAPE_R + SPRITE_SHAPE_PAD) * 2;
+  const SPRITE_AURA_R = 44;
+  const SPRITE_AURA_SIZE = Math.ceil(SPRITE_AURA_R * 2.38) * 2;
+  const VOID_FRAME_MS = 33; // ~30 FPS ambient void aura pacing when nothing else moves
+  let spriteCache = null;
+
+  function createOffscreen(logicalSize, dpr) {
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.ceil(logicalSize * dpr));
+    c.height = Math.max(1, Math.ceil(logicalSize * dpr));
+    const octx = c.getContext("2d");
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { canvas: c, ctx: octx, size: logicalSize, half: logicalSize * 0.5 };
+  }
+
+  function bakeSpikyRing(dpr, isLight, innerLayer) {
+    const off = createOffscreen(SPRITE_AURA_SIZE, dpr);
+    const octx = off.ctx;
+    const cx = off.half;
+    const cy = off.half;
+    const r = SPRITE_AURA_R;
+    const innerR = r * 0.62;
+    const rayCount = 12;
+
+    octx.beginPath();
+    for (let i = 0; i < rayCount; i++) {
+      const ang = (Math.PI * 2 * (i + (innerLayer ? 0.5 : 0))) / rayCount;
+      const wave = 0.5 + 0.5 * Math.sin(i * (innerLayer ? 1.7 : 2.1) + (innerLayer ? 0.8 : 0.2));
+      const len = r * (innerLayer ? (1.14 + 0.36 * wave) : (1.38 + 0.60 * wave));
+      const halfSpread = (innerLayer ? 0.12 : 0.16) + (innerLayer ? 0.05 : 0.07) * (1 - wave);
+      octx.moveTo(cx + Math.cos(ang - halfSpread) * innerR, cy + Math.sin(ang - halfSpread) * innerR);
+      octx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+      octx.lineTo(cx + Math.cos(ang + halfSpread) * innerR, cy + Math.sin(ang + halfSpread) * innerR);
+      octx.closePath();
+    }
+    octx.fillStyle = innerLayer
+      ? (isLight ? "rgba(0, 0, 0, 0.46)" : "rgba(0, 0, 0, 0.78)")
+      : (isLight ? "rgba(6, 2, 14, 0.28)" : "rgba(0, 0, 0, 0.48)");
+    octx.fill();
+    return off;
+  }
+
+  function ensureSpriteCache(palette) {
+    const rawDpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+    const dpr = Math.min(2.5, Math.max(1, Math.round(rawDpr * 2) / 2));
+    const key = `${palette.isLight ? "light" : "dark"}:${dpr}`;
+    if (spriteCache && spriteCache.key === key) return spriteCache;
+
+    const positive = {};
+    const voids = {};
+    const voidHalos = {};
+    const r = SPRITE_SHAPE_R;
+
+    SHAPE_DEFS.forEach((def) => {
+      const type = def.key;
+      const posStyle = palette.shapes[type] || palette.shapes.circle;
+      const voidStyle = palette.voidShapes[type] || palette.voidShapes.circle;
+
+      // 1. Positive shape body stamp (soft drop shadow + fill + stroke + top sheen)
+      const pOff = createOffscreen(SPRITE_SHAPE_SIZE, dpr);
+      const pCtx = pOff.ctx;
+      const pc = pOff.half;
+      pCtx.save();
+      pCtx.shadowColor = palette.isLight ? "rgba(15, 23, 42, 0.28)" : "rgba(2, 6, 23, 0.65)";
+      pCtx.shadowBlur = 7;
+      pCtx.shadowOffsetY = 3.5;
+      traceShapePath(pCtx, type, pc, pc, r, false);
+      pCtx.fillStyle = posStyle.fill;
+      pCtx.fill();
+      pCtx.restore();
+
+      traceShapePath(pCtx, type, pc, pc, r, false);
+      pCtx.lineWidth = 2.0;
+      pCtx.strokeStyle = posStyle.stroke;
+      pCtx.stroke();
+
+      pCtx.save();
+      traceShapePath(pCtx, type, pc, pc, r * 0.86, false);
+      pCtx.clip();
+      const sheenGrad = pCtx.createLinearGradient(pc, pc - r, pc, pc + r * 0.2);
+      sheenGrad.addColorStop(0, "rgba(255, 255, 255, 0.28)");
+      sheenGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      pCtx.fillStyle = sheenGrad;
+      pCtx.fillRect(pc - r, pc - r, r * 2, r * 1.2);
+      pCtx.restore();
+      positive[type] = pOff;
+
+      // 2. Void shape body stamp (drop shadow + tight white pinpoint to black + double rim glow)
+      const vOff = createOffscreen(SPRITE_SHAPE_SIZE, dpr);
+      const vCtx = vOff.ctx;
+      const vc = vOff.half;
+      const isInvertedTri = type === "triangle";
+      vCtx.save();
+      vCtx.shadowColor = "rgba(0, 0, 0, 0.9)";
+      vCtx.shadowBlur = 16;
+      vCtx.shadowOffsetY = 3.5;
+      traceShapePath(vCtx, type, vc, vc, r, isInvertedTri);
+      const gradCenterY = vc + (isInvertedTri ? -r * 0.21 : 0);
+      const gradR = isInvertedTri ? r * 0.82 : (type === "square" ? r * 0.98 : r * 0.94);
+      const coreGrad = vCtx.createRadialGradient(vc, gradCenterY, 0, vc, gradCenterY, gradR);
+      coreGrad.addColorStop(0, "#ffffff");
+      coreGrad.addColorStop(0.08, "#ececf2");
+      coreGrad.addColorStop(0.24, "#5c5c68");
+      coreGrad.addColorStop(0.45, "#15151c");
+      coreGrad.addColorStop(0.66, "#000000");
+      coreGrad.addColorStop(1, "#000000");
+      vCtx.fillStyle = coreGrad;
+      vCtx.fill();
+      vCtx.restore();
+
+      // Double-layered luminous rim glow baked once (zero runtime shadowBlur!)
+      traceShapePath(vCtx, type, vc, vc, r, isInvertedTri);
+      vCtx.save();
+      vCtx.shadowColor = voidStyle.rim;
+      vCtx.shadowBlur = 22;
+      vCtx.lineWidth = 2.8;
+      vCtx.strokeStyle = voidStyle.rim;
+      vCtx.stroke();
+      vCtx.shadowColor = voidStyle.rim;
+      vCtx.shadowBlur = 10;
+      vCtx.lineWidth = 1.7;
+      vCtx.strokeStyle = voidStyle.glowEdge || voidStyle.rim;
+      vCtx.stroke();
+      vCtx.restore();
+      voids[type] = vOff;
+
+      // 3. Void radial darkness halo stamp per shape color
+      const hOff = createOffscreen(SPRITE_AURA_SIZE, dpr);
+      const hCtx = hOff.ctx;
+      const hc = hOff.half;
+      const outerR = SPRITE_AURA_R * 2.15;
+      const auraGrad = hCtx.createRadialGradient(hc, hc, SPRITE_AURA_R * 0.2, hc, hc, outerR);
+      if (palette.isLight) {
+        auraGrad.addColorStop(0, "rgba(0, 0, 0, 0.90)");
+        auraGrad.addColorStop(0.38, "rgba(5, 2, 12, 0.68)");
+        auraGrad.addColorStop(0.66, voidStyle.aura);
+        auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      } else {
+        auraGrad.addColorStop(0, "rgba(0, 0, 0, 0.98)");
+        auraGrad.addColorStop(0.46, "rgba(1, 0, 6, 0.88)");
+        auraGrad.addColorStop(0.74, voidStyle.aura);
+        auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      }
+      hCtx.beginPath();
+      hCtx.arc(hc, hc, outerR, 0, Math.PI * 2);
+      hCtx.fillStyle = auraGrad;
+      hCtx.fill();
+      voidHalos[type] = hOff;
+    });
+
+    spriteCache = {
+      key,
+      positive,
+      voids,
+      voidHalos,
+      voidSpikes: {
+        outer: bakeSpikyRing(dpr, palette.isLight, false),
+        inner: bakeSpikyRing(dpr, palette.isLight, true)
+      }
+    };
+    return spriteCache;
+  }
+
+  function drawVoidAura(ctx, cx, cy, sr, voidStyle, palette, phase, type) {
+    const cache = ensureSpriteCache(palette);
+    const isLight = palette.isLight;
     const pulse = Math.sin(phase);
     const breathe = 1 + pulse * 0.09;
-    const outerR = sr * 2.15 * breathe;
+    const baseScale = sr / SPRITE_AURA_R;
+    const haloScale = baseScale * breathe;
+    const haloDrawSize = SPRITE_AURA_SIZE * haloScale;
+    const spikeDrawSize = SPRITE_AURA_SIZE * baseScale * (1 + pulse * 0.04);
+    const baseRot = phase * 0.22;
 
     ctx.save();
+    // 1. Pre-rendered blackness radial halo blit
+    const halo = cache.voidHalos[type] || cache.voidHalos.circle;
+    ctx.drawImage(halo.canvas, cx - haloDrawSize * 0.5, cy - haloDrawSize * 0.5, haloDrawSize, haloDrawSize);
 
-    // Single radiating blackness halo fading from pitch-black core to smoky void
-    const auraGrad = ctx.createRadialGradient(cx, cy, sr * 0.2, cx, cy, outerR);
-    if (isLight) {
-      auraGrad.addColorStop(0, "rgba(0, 0, 0, 0.90)");
-      auraGrad.addColorStop(0.38, "rgba(5, 2, 12, 0.68)");
-      auraGrad.addColorStop(0.66, voidStyle.aura);
-      auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    } else {
-      auraGrad.addColorStop(0, "rgba(0, 0, 0, 0.98)");
-      auraGrad.addColorStop(0.46, "rgba(1, 0, 6, 0.88)");
-      auraGrad.addColorStop(0.74, voidStyle.aura);
-      auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    }
-    ctx.beginPath();
-    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-    ctx.fillStyle = auraGrad;
-    ctx.fill();
+    // 2. Two counter-rotating pre-rendered spiky ring stamps (zero trig loops)
+    ctx.translate(cx, cy);
+    ctx.save();
+    ctx.rotate(baseRot);
+    ctx.drawImage(cache.voidSpikes.outer.canvas, -spikeDrawSize * 0.5, -spikeDrawSize * 0.5, spikeDrawSize, spikeDrawSize);
+    ctx.restore();
 
-    // Batched slowly rotating dark void tendrils (2 fast paths, zero per-ray gradients)
-    const rayCount = 12;
-    const baseRot = phase * 0.22;
-    const innerR = sr * 0.62;
+    ctx.save();
+    ctx.rotate(-baseRot * 0.7);
+    ctx.drawImage(cache.voidSpikes.inner.canvas, -spikeDrawSize * 0.5, -spikeDrawSize * 0.5, spikeDrawSize, spikeDrawSize);
+    ctx.restore();
 
-    // Outer smoky layer
-    ctx.beginPath();
-    for (let i = 0; i < rayCount; i++) {
-      const ang = baseRot + (Math.PI * 2 * i) / rayCount;
-      const wave = 0.5 + 0.5 * Math.sin(phase * 1.5 + i * 2.1);
-      const len = sr * (1.36 + 0.62 * wave);
-      const halfSpread = 0.16 + 0.07 * (1 - wave);
-      ctx.moveTo(cx + Math.cos(ang - halfSpread) * innerR, cy + Math.sin(ang - halfSpread) * innerR);
-      ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
-      ctx.lineTo(cx + Math.cos(ang + halfSpread) * innerR, cy + Math.sin(ang + halfSpread) * innerR);
-      ctx.closePath();
-    }
-    ctx.fillStyle = isLight ? "rgba(6, 2, 14, 0.28)" : "rgba(0, 0, 0, 0.48)";
-    ctx.fill();
-
-    // Inner pitch-black jagged spikes
-    ctx.beginPath();
-    for (let i = 0; i < rayCount; i++) {
-      const ang = -baseRot * 0.7 + (Math.PI * 2 * (i + 0.5)) / rayCount;
-      const wave = 0.5 + 0.5 * Math.sin(phase * 1.9 + i * 1.7);
-      const len = sr * (1.14 + 0.38 * wave);
-      const halfSpread = 0.12 + 0.05 * (1 - wave);
-      ctx.moveTo(cx + Math.cos(ang - halfSpread) * innerR, cy + Math.sin(ang - halfSpread) * innerR);
-      ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
-      ctx.lineTo(cx + Math.cos(ang + halfSpread) * innerR, cy + Math.sin(ang + halfSpread) * innerR);
-      ctx.closePath();
-    }
-    ctx.fillStyle = isLight ? "rgba(0, 0, 0, 0.46)" : "rgba(0, 0, 0, 0.78)";
-    ctx.fill();
-
-    // Subtle expanding dark event-horizon ripple ring
+    // 3. Lightweight expanding event-horizon ripple ring (no gradient or blur)
     const rippleProgress = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
     const rippleR = sr * (1.06 + rippleProgress * 0.76);
     const rippleAlpha = (1 - rippleProgress) * (isLight ? 0.36 : 0.45);
     ctx.beginPath();
-    ctx.arc(cx, cy, rippleR, 0, Math.PI * 2);
+    ctx.arc(0, 0, rippleR, 0, Math.PI * 2);
     ctx.lineWidth = 1.6;
     ctx.strokeStyle = isLight
       ? `rgba(6, 2, 14, ${rippleAlpha.toFixed(3)})`
       : `rgba(0, 0, 0, ${(rippleAlpha * 1.45).toFixed(3)})`;
     ctx.stroke();
 
-    // Faint eerie horizon echo on dark canvas so the black pulse cuts through the navy backdrop
     if (!isLight) {
       ctx.beginPath();
-      ctx.arc(cx, cy, rippleR + 1.3, 0, Math.PI * 2);
+      ctx.arc(0, 0, rippleR + 1.3, 0, Math.PI * 2);
       ctx.lineWidth = 0.9;
       ctx.globalAlpha = rippleAlpha * 0.58;
       ctx.strokeStyle = voidStyle.rim;
@@ -599,91 +785,50 @@
       : (palette.shapes[type] || palette.shapes.circle);
     const scale = o.scale || 1;
     const sr = r * scale;
+    const cache = ensureSpriteCache(palette);
 
     ctx.save();
     if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
 
-    // Radiating blackness behind negative-mass shapes
-    if (isNeg) {
-      drawVoidAura(ctx, cx, cy, sr, style, palette.isLight, o.voidPhase || 0);
+    // Radiating blackness behind negative-mass shapes (skipped when pre-rendered behind plate slab)
+    if (isNeg && !o.skipAura) {
+      drawVoidAura(ctx, cx, cy, sr, style, palette, o.voidPhase || 0, type);
     }
 
-    // Selection halo behind the shape
+    // Selection halo behind the shape (at most 1 selected shape at a time)
     if (o.selected) {
       ctx.save();
-      traceShapePath(ctx, type, cx, cy, sr + 5.5);
+      traceShapePath(ctx, type, cx, cy, sr + 5.5, isNeg);
       ctx.lineWidth = 2.8;
       ctx.strokeStyle = isNeg ? style.rim : palette.primary;
       ctx.shadowColor = isNeg ? style.rim : palette.primary;
-      ctx.shadowBlur = palette.isLight ? 6 : 12;
+      ctx.shadowBlur = palette.isLight ? 6 : 10;
       ctx.stroke();
       ctx.restore();
     }
 
-    if (o.shadow) {
-      ctx.shadowColor = isNeg
-        ? "rgba(0, 0, 0, 0.9)"
-        : (palette.isLight ? "rgba(15, 23, 42, 0.28)" : "rgba(2, 6, 23, 0.65)");
-      ctx.shadowBlur = isNeg ? (o.lifted ? 24 : 14) : (o.lifted ? 18 : 6);
-      ctx.shadowOffsetY = o.lifted ? 9 : 3;
-    }
+    // Fast cached bitmap stamp (positive body or pre-blurred void shape)
+    const stamp = isNeg ? (cache.voids[type] || cache.voids.circle) : (cache.positive[type] || cache.positive.circle);
+    const drawScale = sr / SPRITE_SHAPE_R;
+    const drawSize = SPRITE_SHAPE_SIZE * drawScale;
+    ctx.drawImage(stamp.canvas, cx - drawSize * 0.5, cy - drawSize * 0.5, drawSize, drawSize);
 
-    traceShapePath(ctx, type, cx, cy, sr);
-    if (isNeg) {
-      const gradCenterY = cy + (type === "triangle" ? sr * 0.21 : 0);
-      const gradR = type === "triangle" ? sr * 0.82 : (type === "square" ? sr * 0.98 : sr * 0.94);
-      const coreGrad = ctx.createRadialGradient(cx, gradCenterY, 0, cx, gradCenterY, gradR);
-      coreGrad.addColorStop(0, "#ffffff");
-      coreGrad.addColorStop(0.08, "#ececf2");
-      coreGrad.addColorStop(0.24, "#5c5c68");
-      coreGrad.addColorStop(0.45, "#15151c");
-      coreGrad.addColorStop(0.66, "#000000");
-      coreGrad.addColorStop(1, "#000000");
-      ctx.fillStyle = coreGrad;
-    } else {
-      ctx.fillStyle = style.fill;
-    }
-    ctx.fill();
-
-    ctx.shadowColor = "transparent";
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
-
-    if (isNeg) {
-      const glowPulse = 0.5 + 0.5 * Math.sin((o.voidPhase || 0) * 1.4);
-      ctx.save();
-      // Outer wide luminous rim halo
-      ctx.shadowColor = style.rim;
-      ctx.shadowBlur = (o.selected || o.hovered ? 26 : 18) + glowPulse * 4;
-      ctx.lineWidth = o.selected ? 3.2 : (o.hovered ? 2.8 : 2.3);
-      ctx.strokeStyle = style.rim;
-      ctx.stroke();
-      // Crisp bright inner rim edge
-      ctx.shadowColor = style.rim;
-      ctx.shadowBlur = (o.selected || o.hovered ? 12 : 8) + glowPulse * 2;
-      ctx.lineWidth = o.selected ? 1.9 : 1.4;
-      ctx.strokeStyle = o.selected ? "#ffffff" : (style.glowEdge || style.rim);
-      ctx.stroke();
-      ctx.restore();
-    } else {
-      ctx.lineWidth = o.selected ? 2.6 : (o.hovered ? 2.4 : 1.7);
-      ctx.strokeStyle = o.selected ? palette.text : (o.hovered ? palette.text : style.stroke);
-      ctx.stroke();
-
-      // Subtle sheen for positive weights
-      ctx.save();
-      traceShapePath(ctx, type, cx, cy, sr * 0.86);
-      ctx.clip();
-      const sheenGrad = ctx.createLinearGradient(cx, cy - sr, cx, cy + sr * 0.2);
-      sheenGrad.addColorStop(0, "rgba(255, 255, 255, 0.28)");
-      sheenGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
-      ctx.fillStyle = sheenGrad;
-      ctx.fillRect(cx - sr, cy - sr, sr * 2, sr * 1.2);
-      ctx.restore();
+    // Lightweight crisp rim emphasis when hovered or selected (zero heavy blur)
+    if (o.selected || o.hovered) {
+      traceShapePath(ctx, type, cx, cy, sr, isNeg);
+      if (isNeg) {
+        ctx.lineWidth = o.selected ? 2.0 : 1.5;
+        ctx.strokeStyle = o.selected ? "#ffffff" : (style.glowEdge || style.rim);
+        ctx.stroke();
+      } else {
+        ctx.lineWidth = o.selected ? 2.6 : 2.3;
+        ctx.strokeStyle = palette.text;
+        ctx.stroke();
+      }
     }
 
     // Weight label in kg centered cleanly inside each silhouette
-    const labelYOffset = type === "triangle" ? sr * (isNeg ? 0.30 : 0.26) : 0.5;
+    const labelYOffset = type === "triangle" ? sr * (isNeg ? -0.24 : 0.26) : 0.5;
     const weightStr = fmtNum(weightVal);
     const showUnit = sr >= 18 && weightStr.length <= 3 && (!isNeg || sr >= 21);
     const fullText = showUnit ? `${weightStr} kg` : weightStr;
@@ -725,18 +870,21 @@
 
   function computePlateMetrics(pan, count) {
     const cols = pan.w < 138 ? 3 : 4;
-    const gap = 4;
-    const usableW = pan.w * 0.86;
+    const gap = pan.isCompact ? 3 : 4;
+    const usableW = pan.w * 0.88;
     const maxSizeByW = (usableW - (cols - 1) * gap) / cols;
-    const rowsNeeded = Math.max(1, Math.ceil(count / cols));
-    const maxSizeByH = rowsNeeded >= 4 ? 30 : (rowsNeeded === 3 ? 35 : 42);
-    const size = Math.max(22, Math.min(42, Math.floor(Math.min(maxSizeByW, maxSizeByH))));
+    const rowsNeeded = Math.max(1, Math.ceil(Math.max(1, count) / cols));
+    const maxSizeByH = pan.isCompact
+      ? (rowsNeeded >= 3 ? 19 : (rowsNeeded === 2 ? 23 : 29))
+      : (rowsNeeded >= 4 ? 28 : (rowsNeeded === 3 ? 34 : 40));
+    const minSize = pan.isCompact ? 18 : 22;
+    const size = Math.max(minSize, Math.min(maxSizeByH, Math.floor(Math.min(maxSizeByW, maxSizeByH))));
     const r = size * 0.5;
-    const rowStep = size * 0.86;
+    const rowStep = size * (pan.isCompact ? 0.82 : 0.86);
     return { cols, gap, size, r, rowStep };
   }
 
-  function getSlotPosition(pan, slotIdx, totalSlots, metrics, type) {
+  function getSlotPosition(pan, slotIdx, totalSlots, metrics, type, isNeg) {
     const { cols, gap, size, r, rowStep } = metrics;
     const row = Math.floor(slotIdx / cols);
     const colInRow = slotIdx % cols;
@@ -744,28 +892,53 @@
     const rowW = itemsInThisRow * size + (itemsInThisRow - 1) * gap;
     const startX = pan.cx - rowW * 0.5 + r;
     const cx = startX + colInRow * (size + gap);
-    const baseOffset = type === "triangle" ? r * 0.78 : (type === "square" ? r * 0.86 : r * 0.91);
-    const cy = pan.y - baseOffset - row * rowStep;
+    let cy;
+    if (isNeg) {
+      // Negative void weights sit with their flat horizontal side flush underneath the plate slab
+      const topOffset = type === "triangle" ? r * 0.78 : (type === "square" ? r * 0.86 : (type === "hexagon" ? r * 0.82 : r * 0.91));
+      cy = pan.y + pan.depth + topOffset + row * rowStep;
+    } else {
+      const baseOffset = type === "triangle" ? r * 0.78 : (type === "square" ? r * 0.86 : (type === "hexagon" ? r * 0.82 : r * 0.91));
+      cy = pan.y - baseOffset - row * rowStep;
+    }
     return { cx, cy, row, colInRow, r, size };
   }
 
-  function computeInsertIndex(plate, pan, shapeX, shapeY, excludeIndex) {
-    const remaining = [];
-    for (let i = 0; i < plate.length; i++) {
-      if (i !== excludeIndex) remaining.push(plate[i]);
-    }
-    const remCount = remaining.length;
+  function computeLaneInsertPos(laneItems, pan, shapeX, shapeY, isNeg) {
+    const remCount = laneItems.length;
     if (remCount === 0) return 0;
 
     const metrics = computePlateMetrics(pan, remCount);
     const numRows = Math.ceil(remCount / metrics.cols);
 
-    // Choose row closest to dragged shape center (row 0 = bottom)
+    if (isNeg) {
+      const bottomRowCenterY = pan.y + pan.depth + metrics.r * 0.88 + (numRows - 1) * metrics.rowStep;
+      if (shapeY > bottomRowCenterY + metrics.rowStep * 0.65) {
+        return remCount;
+      }
+      let chosenRow = 0;
+      let bestDist = Infinity;
+      for (let r = 0; r < numRows; r++) {
+        const rowCenterY = pan.y + pan.depth + metrics.r * 0.88 + r * metrics.rowStep;
+        const dist = Math.abs(shapeY - rowCenterY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          chosenRow = r;
+        }
+      }
+      const rowStart = chosenRow * metrics.cols;
+      const rowEnd = Math.min(remCount, rowStart + metrics.cols);
+      for (let i = rowStart; i < rowEnd; i++) {
+        const pos = getSlotPosition(pan, i, remCount, metrics, laneItems[i].type, true);
+        if (shapeX < pos.cx) return i;
+      }
+      return rowEnd;
+    }
+
     const topRowCenterY = pan.y - metrics.r * 0.86 - (numRows - 1) * metrics.rowStep;
     if (shapeY < topRowCenterY - metrics.rowStep * 0.65) {
       return remCount;
     }
-
     let chosenRow = 0;
     let bestDist = Infinity;
     for (let r = 0; r < numRows; r++) {
@@ -776,17 +949,19 @@
         chosenRow = r;
       }
     }
-
     const rowStart = chosenRow * metrics.cols;
     const rowEnd = Math.min(remCount, rowStart + metrics.cols);
     for (let i = rowStart; i < rowEnd; i++) {
-      const entry = normWeight(remaining[i]);
-      const pos = getSlotPosition(pan, i, remCount, metrics, entry.type);
-      if (shapeX < pos.cx) {
-        return i;
-      }
+      const pos = getSlotPosition(pan, i, remCount, metrics, laneItems[i].type, false);
+      if (shapeX < pos.cx) return i;
     }
     return rowEnd;
+  }
+
+  function computeInsertIndex(plate, pan, shapeX, shapeY, isNeg, excludeIndex) {
+    const laneItems = getLaneItems(plate, isNeg, excludeIndex);
+    const lanePos = computeLaneInsertPos(laneItems, pan, shapeX, shapeY, isNeg);
+    return lanePosToPlateInsertIndex(plate, isNeg, lanePos, excludeIndex);
   }
 
   function computeLayout(width, height, state) {
@@ -804,20 +979,21 @@
     const stageW = Math.max(200, width - stageX - trayPad);
     const cx = stageX + stageW * 0.5;
 
-    const panW = Math.min(182, Math.max(86, stageW * 0.31));
+    const isCompact = height < 380;
+    const panW = Math.min(186, Math.max(86, stageW * 0.31));
     const maxBeamByWidth = Math.max(76, Math.floor(stageW * 0.5 - panW * 0.5 - 14));
     const beamHalf = Math.min(220, maxBeamByWidth);
-    const panDepth = 16;
+    const panDepth = isCompact ? 24 : 30;
 
-    // High pivot + proportionally long hanging ropes so plates hang at least at the column midpoint
+    // Position the double-sided plate near the vertical midpoint between hinge and base
+    // so both positive weights (above) and negative void weights (below) have balanced clearance
     const baseY = height - 46;
-    const pillBottomLimit = height < 380 ? baseY - 2 : baseY - 10;
+    const bottomLimit = isCompact ? baseY - 4 : baseY - 12;
     const maxVerticalTilt = beamHalf * Math.sin(MAX_TILT_RAD);
-    const minPivotY = Math.max(88, Math.ceil(54 + maxVerticalTilt));
-    const pivotY = minPivotY;
-    const pillExtra = panDepth + 31; // panDepth + 8px gap + 23px pill height
-    const maxDropAllowed = Math.max(72, pillBottomLimit - (pivotY + maxVerticalTilt + pillExtra));
-    const dropLen = Math.floor(maxDropAllowed * 0.96);
+    const pivotY = Math.max(isCompact ? 86 : 92, Math.ceil(54 + maxVerticalTilt));
+    const lowestHingeY = pivotY + maxVerticalTilt;
+    const usableVerticalRoom = Math.max(88, bottomLimit - panDepth - lowestHingeY);
+    const dropLen = Math.floor(usableVerticalRoom * 0.52);
 
     const angle = state.currentAngle || 0;
     const cosA = Math.cos(angle);
@@ -826,69 +1002,62 @@
     const leftHinge = { x: cx - beamHalf * cosA, y: pivotY - beamHalf * sinA };
     const rightHinge = { x: cx + beamHalf * cosA, y: pivotY + beamHalf * sinA };
 
-    const leftPan = {
-      side: "left",
-      hx: leftHinge.x,
-      hy: leftHinge.y,
-      cx: leftHinge.x,
-      y: leftHinge.y + dropLen,
-      w: panW,
-      depth: panDepth,
-      dropRect: {
-        x: Math.max(stageX, leftHinge.x - panW * 0.58),
-        y: Math.min(leftHinge.y - 6, pivotY - maxVerticalTilt + 8),
-        w: panW * 1.16,
-        h: Math.max(180, dropLen + panDepth + 62)
-      }
+    const makePan = (side, hinge) => {
+      const y = hinge.y + dropLen;
+      const topZoneY = Math.min(hinge.y - 4, pivotY - maxVerticalTilt + 6);
+      const bottomZoneY = Math.max(y + panDepth + (isCompact ? 44 : 112), bottomLimit);
+      return {
+        side,
+        hx: hinge.x,
+        hy: hinge.y,
+        cx: hinge.x,
+        y,
+        w: panW,
+        depth: panDepth,
+        isCompact,
+        zoneTop: topZoneY,
+        zoneBottom: Math.min(height - 28, bottomZoneY),
+        dropRect: {
+          x: side === "left" ? Math.max(stageX, hinge.x - panW * 0.58) : hinge.x - panW * 0.58,
+          y: topZoneY,
+          w: panW * 1.16,
+          h: Math.max(120, Math.min(height - 28, bottomZoneY) - topZoneY)
+        }
+      };
     };
 
-    const rightPan = {
-      side: "right",
-      hx: rightHinge.x,
-      hy: rightHinge.y,
-      cx: rightHinge.x,
-      y: rightHinge.y + dropLen,
-      w: panW,
-      depth: panDepth,
-      dropRect: {
-        x: rightHinge.x - panW * 0.58,
-        y: Math.min(rightHinge.y - 6, pivotY - maxVerticalTilt + 8),
-        w: panW * 1.16,
-        h: Math.max(180, dropLen + panDepth + 62)
-      }
-    };
+    const leftPan = makePan("left", leftHinge);
+    const rightPan = makePan("right", rightHinge);
 
-    // Place items inside left & right pans bottom-up (with live gap preview while dragging)
+    // Place items in two independent lanes per side: positive above, negative below
     const placedItems = [];
     const gapSlots = { left: null, right: null };
     const drag = state.drag;
     const isActivelyDragging = Boolean(drag && drag.moved >= CLICK_DRAG_THRESHOLD);
+    const dragIsNeg = Boolean(drag && drag.negative);
 
-    const buildPlateItems = (plate, pan) => {
-      const canAccept = plate.length < MAX_PER_PLATE || (drag && drag.source === pan.side);
-      const showPreview = isActivelyDragging && state.hoverPlate === pan.side && canAccept;
+    const buildLaneItems = (plate, pan, isNeg) => {
+      const isTargetLane = isActivelyDragging && state.hoverPlate === pan.side && dragIsNeg === isNeg;
+      const isReorderingSame = drag && drag.source === pan.side && dragIsNeg === isNeg;
+      const laneCount = countLane(plate, isNeg);
+      const canAccept = laneCount < MAX_PER_LANE || isReorderingSame;
+      const showPreview = isTargetLane && canAccept;
+      const excludeIdx = isReorderingSame ? drag.index : -1;
+      const laneItems = getLaneItems(plate, isNeg, excludeIdx);
 
       if (showPreview) {
-        const excludeIdx = drag.source === pan.side ? drag.index : -1;
-        const remaining = [];
-        for (let i = 0; i < plate.length; i++) {
-          if (i !== excludeIdx) {
-            const w = normWeight(plate[i]);
-            remaining.push({ origIndex: i, type: w.type, negative: w.negative });
-          }
-        }
-        const insertIdx = Math.max(0, Math.min(remaining.length, computeInsertIndex(plate, pan, drag.x, drag.y, excludeIdx)));
-        const totalSlots = remaining.length + 1;
+        const laneInsertPos = computeLaneInsertPos(laneItems, pan, drag.x, drag.y, isNeg);
+        const totalSlots = laneItems.length + 1;
         const metrics = computePlateMetrics(pan, totalSlots);
 
-        let remPtr = 0;
+        let ptr = 0;
         for (let slot = 0; slot < totalSlots; slot++) {
-          if (slot === insertIdx) {
-            const gPos = getSlotPosition(pan, slot, totalSlots, metrics, drag.type);
-            gapSlots[pan.side] = { cx: gPos.cx, cy: gPos.cy, r: gPos.r, type: drag.type, negative: Boolean(drag.negative) };
+          if (slot === laneInsertPos) {
+            const gPos = getSlotPosition(pan, slot, totalSlots, metrics, drag.type, isNeg);
+            gapSlots[pan.side] = { cx: gPos.cx, cy: gPos.cy, r: gPos.r, type: drag.type, negative: isNeg };
           } else {
-            const entry = remaining[remPtr++];
-            const pos = getSlotPosition(pan, slot, totalSlots, metrics, entry.type);
+            const entry = laneItems[ptr++];
+            const pos = getSlotPosition(pan, slot, totalSlots, metrics, entry.type, isNeg);
             placedItems.push({
               side: pan.side,
               index: entry.origIndex,
@@ -903,22 +1072,26 @@
         return;
       }
 
-      const count = plate.length;
-      if (count === 0) return;
-      const metrics = computePlateMetrics(pan, count);
-      for (let i = 0; i < count; i++) {
-        const w = normWeight(plate[i]);
-        const pos = getSlotPosition(pan, i, count, metrics, w.type);
+      if (laneItems.length === 0) return;
+      const metrics = computePlateMetrics(pan, laneItems.length);
+      for (let i = 0; i < laneItems.length; i++) {
+        const entry = laneItems[i];
+        const pos = getSlotPosition(pan, i, laneItems.length, metrics, entry.type, isNeg);
         placedItems.push({
           side: pan.side,
-          index: i,
-          type: w.type,
-          negative: w.negative,
+          index: entry.origIndex,
+          type: entry.type,
+          negative: entry.negative,
           cx: pos.cx,
           cy: pos.cy,
           r: pos.r
         });
       }
+    };
+
+    const buildPlateItems = (plate, pan) => {
+      buildLaneItems(plate, pan, false);
+      buildLaneItems(plate, pan, true);
     };
 
     buildPlateItems(state.leftPlate, leftPan);
@@ -1132,9 +1305,10 @@
     ctx.restore();
   }
 
-  function drawPanAndItems(ctx, pan, plate, params, state, layout, palette, targetMode, totalKg, isFull, showFullFlash, voidPhase) {
+  function drawPanAndItems(ctx, pan, plate, params, state, layout, palette, targetMode, totalKg, isFull, flashLane, voidPhase) {
     // targetMode: "drag-hover" | "click-hover" | "click-ready" | null
     const { hx, hy, cx, y, w, depth } = pan;
+    const showFullFlash = Boolean(flashLane);
     const labelText = pan.side === "left"
       ? tr("topics.balance-scale.leftPlate", null, "Left")
       : tr("topics.balance-scale.rightPlate", null, "Right");
@@ -1143,8 +1317,10 @@
     if (showZone) {
       ctx.save();
       const zoneW = w + 18;
-      const zoneH = Math.max(96, y - hy + depth + 18);
-      roundedRectPath(ctx, cx - zoneW * 0.5, hy + 8, zoneW, zoneH, 14);
+      const zoneY = pan.zoneTop !== undefined ? pan.zoneTop : (hy + 8);
+      const zoneBottom = pan.zoneBottom !== undefined ? pan.zoneBottom : (y + depth + 64);
+      const zoneH = Math.max(96, zoneBottom - zoneY);
+      roundedRectPath(ctx, cx - zoneW * 0.5, zoneY, zoneW, zoneH, 14);
       const isStrong = targetMode === "drag-hover" || targetMode === "click-hover" || showFullFlash;
       const isError = (isFull && isStrong) || showFullFlash;
 
@@ -1167,7 +1343,7 @@
       ctx.restore();
     }
 
-    // Longer V-shaped vertical suspension ropes (pan stays horizontal)
+    // V-shaped suspension ropes attached to top outer corners of the double-sided plate
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(hx, hy);
@@ -1180,11 +1356,73 @@
     ctx.stroke();
     ctx.restore();
 
-    // Draw live dashed gap preview marker when inserting/reordering
+    const drag = state.drag;
+    const hoverItem = state.hoverItem;
+    const sel = state.selected;
+    const items = layout.placedItems.filter((it) => it.side === pan.side);
+
+    // Pre-render radiating void auras behind the plate slab so the summary label stays crisp
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item.negative) continue;
+      const isDraggedOut = drag && drag.source === item.side && drag.index === item.index && drag.moved >= CLICK_DRAG_THRESHOLD;
+      const voidStyle = palette.voidShapes[item.type] || palette.voidShapes.circle;
+      ctx.save();
+      if (isDraggedOut) ctx.globalAlpha = 0.25;
+      drawVoidAura(ctx, item.cx, item.cy, item.r, voidStyle, palette, voidPhase, item.type);
+      ctx.restore();
+    }
+
+    // Double-sided plate slab with embedded summary label
+    const highlightPan = targetMode === "drag-hover" || targetMode === "click-hover" || showFullFlash;
+    const panAccent = (isFull && highlightPan) || showFullFlash ? palette.danger : palette.primary;
+    const slabR = pan.isCompact ? 6 : 8;
+
+    ctx.save();
+    roundedRectPath(ctx, cx - w * 0.5, y, w, depth, slabR);
+    const slabGrad = ctx.createLinearGradient(0, y, 0, y + depth);
+    if (palette.isLight) {
+      slabGrad.addColorStop(0, "#f8fafc");
+      slabGrad.addColorStop(0.5, "#e2e8f0");
+      slabGrad.addColorStop(1, "#cbd5e1");
+    } else {
+      slabGrad.addColorStop(0, "#24325c");
+      slabGrad.addColorStop(0.5, "#192447");
+      slabGrad.addColorStop(1, "#121a35");
+    }
+    ctx.fillStyle = slabGrad;
+    ctx.fill();
+    ctx.lineWidth = highlightPan ? 2.2 : 1.7;
+    ctx.strokeStyle = highlightPan ? panAccent : palette.panStroke;
+    ctx.stroke();
+
+    // Subtle top and bottom metallic rim highlights emphasizing double-sided contact surfaces
+    ctx.beginPath();
+    ctx.moveTo(cx - w * 0.49, y + 0.5);
+    ctx.lineTo(cx + w * 0.49, y + 0.5);
+    ctx.moveTo(cx - w * 0.49, y + depth - 0.5);
+    ctx.lineTo(cx + w * 0.49, y + depth - 0.5);
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = highlightPan ? panAccent : palette.metalLight;
+    ctx.stroke();
+
+    // Side summary label printed inside the plate slab
+    const totalStr = `${labelText}: ${fmtNum(totalKg)} kg`;
+    const isNarrowPan = w < 108;
+    const fontSize = isNarrowPan ? 10 : (pan.isCompact ? 11 : 12.5);
+    ctx.font = `700 ${fontSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.fillStyle = palette.text;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(totalStr, cx, y + depth * 0.5 + 0.5, w - 12);
+    ctx.restore();
+
+    // Draw live dashed gap preview marker in target lane (above for +, below for -)
     const gapSlot = layout.gapSlots && layout.gapSlots[pan.side];
     if (gapSlot) {
       ctx.save();
-      traceShapePath(ctx, gapSlot.type, gapSlot.cx, gapSlot.cy, gapSlot.r * 0.94);
+      traceShapePath(ctx, gapSlot.type, gapSlot.cx, gapSlot.cy, gapSlot.r * 0.94, Boolean(gapSlot.negative));
       ctx.fillStyle = palette.primarySoft;
       ctx.fill();
       ctx.setLineDash([4, 3]);
@@ -1194,11 +1432,7 @@
       ctx.restore();
     }
 
-    // Draw placed weights resting on the pan
-    const drag = state.drag;
-    const hoverItem = state.hoverItem;
-    const sel = state.selected;
-    const items = layout.placedItems.filter((it) => it.side === pan.side);
+    // Draw placed weights above (+) and flush underneath (-) the plate
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const isDraggedOut = drag && drag.source === item.side && drag.index === item.index && drag.moved >= CLICK_DRAG_THRESHOLD;
@@ -1212,66 +1446,23 @@
         selected: isSelected,
         shadow: !isDraggedOut,
         negative: neg,
+        skipAura: neg,
         voidPhase
       });
     }
 
-    // Pan dish body
-    const highlightPan = targetMode === "drag-hover" || targetMode === "click-hover" || showFullFlash;
-    const panAccent = (isFull && highlightPan) || showFullFlash ? palette.danger : palette.primary;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(cx - w * 0.5, y);
-    ctx.lineTo(cx + w * 0.5, y);
-    ctx.lineTo(cx + w * 0.39, y + depth);
-    ctx.lineTo(cx - w * 0.39, y + depth);
-    ctx.closePath();
-    ctx.fillStyle = palette.panFill;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = highlightPan ? panAccent : palette.panStroke;
-    ctx.stroke();
-
-    // Pan rim highlight
-    ctx.beginPath();
-    ctx.moveTo(cx - w * 0.51, y);
-    ctx.lineTo(cx + w * 0.51, y);
-    ctx.lineWidth = 3.5;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = highlightPan ? panAccent : palette.metalLight;
-    ctx.stroke();
-    ctx.restore();
-
-    // Plate total readout pill under dish
-    const totalStr = `${labelText}: ${fmtNum(totalKg)} kg`;
-    const isNarrowStage = (layout.stageW || 420) < 260;
-    ctx.save();
-    ctx.font = `700 ${isNarrowStage ? 11 : 12}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-    const pillW = Math.max(isNarrowStage ? 68 : 88, ctx.measureText(totalStr).width + (isNarrowStage ? 14 : 20));
-    const pillH = isNarrowStage ? 21 : 23;
-    const pillX = cx - pillW * 0.5;
-    const pillY = y + depth + 8;
-    roundedRectPath(ctx, pillX, pillY, pillW, pillH, 11);
-    ctx.fillStyle = palette.surface;
-    ctx.fill();
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = highlightPan ? panAccent : palette.border;
-    ctx.stroke();
-    ctx.fillStyle = palette.text;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(totalStr, cx, pillY + pillH * 0.5 + 0.5);
-    ctx.restore();
-
-    // Full-plate note when hovering/clicking a full destination plate
+    // Full-lane warning when hovering/clicking a full destination lane
     if ((isFull && highlightPan) || showFullFlash) {
-      const fullTxt = tr("topics.balance-scale.plateFull", { n: MAX_PER_PLATE }, `Max ${MAX_PER_PLATE} weights per plate`);
+      const fullLane = flashLane || (drag ? (drag.negative ? "neg" : "pos") : (sel ? (sel.source === "tray" ? (isTrayNegated(state, sel.type) ? "neg" : "pos") : (sel.negative ? "neg" : "pos")) : "pos"));
+      const fullTxt = fullLane === "neg"
+        ? tr("topics.balance-scale.plateFullNeg", { n: MAX_PER_LANE }, `Max ${MAX_PER_LANE} negative weights`)
+        : tr("topics.balance-scale.plateFullPos", { n: MAX_PER_LANE }, `Max ${MAX_PER_LANE} positive weights`);
       ctx.save();
       ctx.font = `600 11px system-ui, -apple-system, "Segoe UI", sans-serif`;
       ctx.fillStyle = palette.danger;
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillText(fullTxt, cx, hy + 4);
+      ctx.fillText(fullTxt, cx, Math.max(22, (pan.zoneTop !== undefined ? pan.zoneTop : hy) - 2));
       ctx.restore();
     }
   }
@@ -1545,11 +1736,27 @@
 
     needsAnimationFrame(state) {
       if (!state) return false;
+      if (typeof document !== "undefined" && document.hidden) return false;
       const animating =
         state.animElapsed < state.animDuration ||
         Math.abs(state.currentAngle - state.targetAngle) > 1e-4 ||
         !glowEquals(state.currentGlow, state.targetGlow);
       return animating || isFullFlashActive(state) || hasAnyNegated(state);
+    },
+
+    shouldRenderFrame(state, timestamp) {
+      if (!state) return true;
+      if (typeof document !== "undefined" && document.hidden) return false;
+      const active =
+        Boolean(state.drag) ||
+        state.animElapsed < state.animDuration ||
+        Math.abs(state.currentAngle - state.targetAngle) > 1e-4 ||
+        !glowEquals(state.currentGlow, state.targetGlow) ||
+        isFullFlashActive(state) ||
+        !hasAnyNegated(state);
+      if (active) return true;
+      const now = Number.isFinite(timestamp) ? timestamp : performance.now();
+      return !state.lastVoidTick || (now - state.lastVoidTick >= VOID_FRAME_MS);
     },
 
     getGenericFormulaLatex(params, context) {
@@ -1735,26 +1942,28 @@
         let changed = false;
         if (sel.source === "tray") {
           const dstArr = dropPlate === "left" ? state.leftPlate : state.rightPlate;
-          if (dstArr.length < MAX_PER_PLATE) {
-            dstArr.push(makeWeight(sel.type, isTrayNegated(state, sel.type)));
+          const isNeg = isTrayNegated(state, sel.type);
+          if (countLane(dstArr, isNeg) < MAX_PER_LANE) {
+            dstArr.push(makeWeight(sel.type, isNeg));
             changed = true;
             state.lastTap = null;
             // Keep tray shape selected and polarity switch as-is for quick repeated adds
           } else {
-            state.fullFlash = { side: dropPlate, time: performance.now() };
+            state.fullFlash = { side: dropPlate, lane: isNeg ? "neg" : "pos", time: performance.now() };
           }
         } else if (sel.source !== dropPlate) {
           const srcArr = sel.source === "left" ? state.leftPlate : state.rightPlate;
           const dstArr = dropPlate === "left" ? state.leftPlate : state.rightPlate;
-          if (dstArr.length < MAX_PER_PLATE && sel.index >= 0 && sel.index < srcArr.length) {
+          const isNeg = Boolean(sel.negative);
+          if (countLane(dstArr, isNeg) < MAX_PER_LANE && sel.index >= 0 && sel.index < srcArr.length) {
             const movedItem = srcArr.splice(sel.index, 1)[0];
             dstArr.push(movedItem);
             state.selected = null;
             state.lastTap = null;
             state.hoverPlate = null;
             changed = true;
-          } else if (dstArr.length >= MAX_PER_PLATE) {
-            state.fullFlash = { side: dropPlate, time: performance.now() };
+          } else if (countLane(dstArr, isNeg) >= MAX_PER_LANE) {
+            state.fullFlash = { side: dropPlate, lane: isNeg ? "neg" : "pos", time: performance.now() };
           }
         }
 
@@ -1864,24 +2073,26 @@
             }
             state.lastTap = null;
           } else if (dropPlate === "left") {
-            if (state.leftPlate.length < MAX_PER_PLATE) {
-              const insertIdx = computeInsertIndex(state.leftPlate, state.layout.leftPan, shapeX, shapeY, -1);
-              state.leftPlate.splice(insertIdx, 0, makeWeight(d.type, Boolean(d.negative)));
+            const isNeg = Boolean(d.negative);
+            if (countLane(state.leftPlate, isNeg) < MAX_PER_LANE) {
+              const insertIdx = computeInsertIndex(state.leftPlate, state.layout.leftPan, shapeX, shapeY, isNeg, -1);
+              state.leftPlate.splice(insertIdx, 0, makeWeight(d.type, isNeg));
               state.selected = null;
               state.lastTap = null;
               changed = true;
             } else {
-              state.fullFlash = { side: "left", time: performance.now() };
+              state.fullFlash = { side: "left", lane: isNeg ? "neg" : "pos", time: performance.now() };
             }
           } else if (dropPlate === "right") {
-            if (state.rightPlate.length < MAX_PER_PLATE) {
-              const insertIdx = computeInsertIndex(state.rightPlate, state.layout.rightPan, shapeX, shapeY, -1);
-              state.rightPlate.splice(insertIdx, 0, makeWeight(d.type, Boolean(d.negative)));
+            const isNeg = Boolean(d.negative);
+            if (countLane(state.rightPlate, isNeg) < MAX_PER_LANE) {
+              const insertIdx = computeInsertIndex(state.rightPlate, state.layout.rightPan, shapeX, shapeY, isNeg, -1);
+              state.rightPlate.splice(insertIdx, 0, makeWeight(d.type, isNeg));
               state.selected = null;
               state.lastTap = null;
               changed = true;
             } else {
-              state.fullFlash = { side: "right", time: performance.now() };
+              state.fullFlash = { side: "right", lane: isNeg ? "neg" : "pos", time: performance.now() };
             }
           }
         } else {
@@ -1919,10 +2130,11 @@
               }
               state.selected = null;
             } else if (dropPlate === d.source) {
-              // Reorder within the same plate by inserting at the previewed slot
+              // Reorder within the same lane (+ above, - below) at the previewed slot
               const dstPan = dropPlate === "left" ? state.layout.leftPan : state.layout.rightPan;
               if (d.index >= 0 && d.index < srcArr.length) {
-                const insertIdx = computeInsertIndex(srcArr, dstPan, shapeX, shapeY, d.index);
+                const isNeg = Boolean(d.negative);
+                const insertIdx = computeInsertIndex(srcArr, dstPan, shapeX, shapeY, isNeg, d.index);
                 if (insertIdx !== d.index) {
                   const movedItem = srcArr.splice(d.index, 1)[0];
                   srcArr.splice(insertIdx, 0, movedItem);
@@ -1933,14 +2145,15 @@
             } else {
               const dstArr = dropPlate === "left" ? state.leftPlate : state.rightPlate;
               const dstPan = dropPlate === "left" ? state.layout.leftPan : state.layout.rightPan;
-              if (dstArr.length < MAX_PER_PLATE && d.index >= 0 && d.index < srcArr.length) {
-                const insertIdx = computeInsertIndex(dstArr, dstPan, shapeX, shapeY, -1);
+              const isNeg = Boolean(d.negative);
+              if (countLane(dstArr, isNeg) < MAX_PER_LANE && d.index >= 0 && d.index < srcArr.length) {
+                const insertIdx = computeInsertIndex(dstArr, dstPan, shapeX, shapeY, isNeg, -1);
                 const movedItem = srcArr.splice(d.index, 1)[0];
                 dstArr.splice(insertIdx, 0, movedItem);
                 state.selected = null;
                 changed = true;
-              } else if (dstArr.length >= MAX_PER_PLATE) {
-                state.fullFlash = { side: dropPlate, time: performance.now() };
+              } else if (countLane(dstArr, isNeg) >= MAX_PER_LANE) {
+                state.fullFlash = { side: dropPlate, lane: isNeg ? "neg" : "pos", time: performance.now() };
               }
             }
           }
@@ -2014,7 +2227,9 @@
 
       const leftKg = calcPlateTotal(state.leftPlate, params);
       const rightKg = calcPlateTotal(state.rightPlate, params);
-      const voidPhase = hasAnyNegated(state) ? (performance.now() * 0.0021) : 0;
+      const nowMs = performance.now();
+      state.lastVoidTick = nowMs;
+      const voidPhase = hasAnyNegated(state) ? (nowMs * 0.0021) : 0;
 
       // Clean backdrop + color-coded soft radial glow centered behind the scale
       const g = state.currentGlow;
@@ -2061,13 +2276,18 @@
       };
 
       const activeSource = state.drag ? state.drag.source : (state.selected ? state.selected.source : null);
-      const canAddLeft = state.leftPlate.length < MAX_PER_PLATE || activeSource === "left";
-      const canAddRight = state.rightPlate.length < MAX_PER_PLATE || activeSource === "right";
-      const flashLeft = Boolean(state.fullFlash && state.fullFlash.side === "left");
-      const flashRight = Boolean(state.fullFlash && state.fullFlash.side === "right");
+      const activeIsNeg = state.drag
+        ? Boolean(state.drag.negative)
+        : (state.selected
+          ? (state.selected.source === "tray" ? isTrayNegated(state, state.selected.type) : Boolean(state.selected.negative))
+          : false);
+      const canAddLeft = countLane(state.leftPlate, activeIsNeg) < MAX_PER_LANE || activeSource === "left";
+      const canAddRight = countLane(state.rightPlate, activeIsNeg) < MAX_PER_LANE || activeSource === "right";
+      const flashLeftLane = state.fullFlash && state.fullFlash.side === "left" ? (state.fullFlash.lane || "pos") : null;
+      const flashRightLane = state.fullFlash && state.fullFlash.side === "right" ? (state.fullFlash.lane || "pos") : null;
 
-      drawPanAndItems(ctx, layout.leftPan, state.leftPlate, params, state, layout, palette, getPanTargetMode("left"), leftKg, !canAddLeft, flashLeft, voidPhase);
-      drawPanAndItems(ctx, layout.rightPan, state.rightPlate, params, state, layout, palette, getPanTargetMode("right"), rightKg, !canAddRight, flashRight, voidPhase);
+      drawPanAndItems(ctx, layout.leftPan, state.leftPlate, params, state, layout, palette, getPanTargetMode("left"), leftKg, !canAddLeft, flashLeftLane, voidPhase);
+      drawPanAndItems(ctx, layout.rightPan, state.rightPlate, params, state, layout, palette, getPanTargetMode("right"), rightKg, !canAddRight, flashRightLane, voidPhase);
 
       // Beam & fulcrum badge on top of suspension anchors
       drawBeamAndPivot(ctx, layout, state.currentAngle, sev, palette);
