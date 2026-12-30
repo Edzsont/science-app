@@ -485,18 +485,6 @@
     return parts.join(`<span class="scale-shape-op">+</span>`);
   }
 
-  function formatNumericSideText(plate, params) {
-    const groups = groupPlateItems(plate);
-    const parts = [];
-    groups.forEach((grp) => {
-      const mag = getWeight(params, grp.key);
-      const w = grp.negative ? -mag : mag;
-      const wStr = w < 0 ? `(${fmtNum(w)})` : fmtNum(w);
-      parts.push(`${grp.count}·${wStr}`);
-    });
-    return parts.length > 0 ? parts.join(" + ") : "0";
-  }
-
   function formatNumericSideLatex(plate, params) {
     const groups = groupPlateItems(plate);
     const parts = [];
@@ -1757,6 +1745,7 @@
     descriptionKey: "topics.balance-scale.description",
     description:
       "Drag geometric weights onto the left and right plates, or click a shape and then a plate to place or move it. Drag a weight off or double-click it to remove it.",
+    hideFormulaCard: true,
     hideCanvasLegend: true,
     hidePlotColor: true,
     singleTabOnly: true,
@@ -1857,7 +1846,6 @@
       const metric = formatSeverityMetric(sev);
 
       const shapesHtml = `${formatShapeSummarySideHTML(leftPlate, palette)}<span class="scale-shape-rel">${escapeHtml(sev.rel)}</span>${formatShapeSummarySideHTML(rightPlate, palette)}`;
-      const numericLine = `${formatNumericSideText(leftPlate, params)}  ${sev.rel}  ${formatNumericSideText(rightPlate, params)}`;
       const totalLine = `${fmtNum(leftKg)} kg  ${sev.rel}  ${fmtNum(rightKg)} kg`;
 
       const statusClass = `is-${sev.level}`;
@@ -1872,10 +1860,6 @@
           <div class="scale-live-row">
             <span class="scale-live-label">${escapeHtml(tr("topics.balance-scale.lineShapesLabel", null, "Shapes"))}</span>
             <span class="scale-live-expr scale-shape-expr">${shapesHtml}</span>
-          </div>
-          <div class="scale-live-row">
-            <span class="scale-live-label">${escapeHtml(tr("topics.balance-scale.lineNumericLabel", null, "Calculation"))}</span>
-            <span class="scale-live-expr is-mono">${escapeHtml(numericLine)}</span>
           </div>
           <div class="scale-live-row is-total">
             <span class="scale-live-label">${escapeHtml(tr("topics.balance-scale.lineTotalLabel", null, "Total"))}</span>
