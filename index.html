@@ -4,9 +4,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Interactive 2D math and physics simulation lab with KaTeX formulas, multi-tab graphing, and scientific calculator." />
+  <meta name="description"
+    content="Interactive 2D math and physics simulation lab with KaTeX formulas, multi-tab graphing, and scientific calculator." />
   <title data-i18n="app.pageTitle">Math & Physics Interactive Lab</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=9" />
   <!-- KaTeX for crisp math rendering -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
@@ -18,7 +19,7 @@
         if (savedTheme === "light" || savedTheme === "dark") {
           document.documentElement.dataset.theme = savedTheme;
         }
-      } catch (_) {}
+      } catch (_) { }
     })();
     window.LAB_TOPICS = [];
     window.registerTopic = function (topic) {
@@ -38,7 +39,8 @@
         <h1 data-i18n="app.brandTitle">Math &amp; Physics Lab</h1>
       </div>
       <div class="header-actions">
-        <select id="langSelect" class="lang-select" aria-label="Select language" data-i18n-aria="ui.langSelectAria"></select>
+        <select id="langSelect" class="lang-select" aria-label="Select language"
+          data-i18n-aria="ui.langSelectAria"></select>
         <button id="themeToggleBtn" class="theme-switch" type="button" role="switch" aria-checked="false"
           aria-label="Toggle light or dark mode" data-i18n-aria="ui.themeSwitchAria">
           <span class="theme-switch-option" data-theme-opt="light" data-i18n="ui.themeLight">Light</span>
@@ -61,9 +63,12 @@
               </div>
             </div>
             <div class="auth-menu-divider"></div>
-            <button id="authMenuProfileBtn" class="auth-menu-item" type="button" role="menuitem" data-i18n="ui.profile">Profile</button>
-            <button id="authMenuSwitchAccountBtn" class="auth-menu-item" type="button" role="menuitem" data-i18n="ui.switchAccount">Switch account</button>
-            <button id="authMenuSignOutBtn" class="auth-menu-item auth-menu-item-danger" type="button" role="menuitem" data-i18n="ui.signOut">Sign out</button>
+            <button id="authMenuProfileBtn" class="auth-menu-item" type="button" role="menuitem"
+              data-i18n="ui.profile">Profile</button>
+            <button id="authMenuSwitchAccountBtn" class="auth-menu-item" type="button" role="menuitem"
+              data-i18n="ui.switchAccount">Switch account</button>
+            <button id="authMenuSignOutBtn" class="auth-menu-item auth-menu-item-danger" type="button" role="menuitem"
+              data-i18n="ui.signOut">Sign out</button>
           </div>
         </div>
       </div>
@@ -82,7 +87,8 @@
             data-i18n-aria="ui.topicSearchClearAria" hidden>&times;</button>
         </div>
         <nav id="topicNav" class="topic-nav"></nav>
-        <p id="topicSearchEmpty" class="topic-search-empty" data-i18n="ui.topicSearchEmpty" hidden>No matching topics</p>
+        <p id="topicSearchEmpty" class="topic-search-empty" data-i18n="ui.topicSearchEmpty" hidden>No matching topics
+        </p>
       </aside>
       <div id="sidebarResizer" class="column-resizer" role="separator" aria-orientation="vertical" tabindex="0"
         aria-label="Resize topics sidebar" title="Drag to resize column (double-click to reset)"
@@ -96,7 +102,8 @@
             <h2 id="topicTitle" data-i18n="app.loading">Loading...</h2>
           </div>
           <div class="stage-controls" id="simTransportControls" style="display: none;">
-            <div class="sim-transport-group" role="group" aria-label="Simulation playback controls" data-i18n-aria="ui.simTransportAria">
+            <div class="sim-transport-group" role="group" aria-label="Simulation playback controls"
+              data-i18n-aria="ui.simTransportAria">
               <button id="simPlayBtn" type="button" class="sim-transport-btn active" title="Play" aria-label="Play"
                 aria-pressed="true" data-i18n-title="ui.play" data-i18n-aria="ui.play">
                 <svg viewBox="0 0 16 16" class="sim-transport-icon" aria-hidden="true">
@@ -118,7 +125,8 @@
               </button>
             </div>
             <div class="sim-speed-control" id="simSpeedControl">
-              <div class="sim-speed-presets" role="group" aria-label="Playback speed" data-i18n-aria="ui.simSpeedGroupAria">
+              <div class="sim-speed-presets" role="group" aria-label="Playback speed"
+                data-i18n-aria="ui.simSpeedGroupAria">
                 <button type="button" class="sim-speed-btn" data-speed="0.5">0.5&times;</button>
                 <button type="button" class="sim-speed-btn" data-speed="0.75">0.75&times;</button>
                 <button type="button" class="sim-speed-btn active" data-speed="1">1&times;</button>
@@ -148,31 +156,32 @@
           <div id="canvasGizmoControls" class="canvas-gizmo-controls" style="display: none;">
             <button id="gizmoToggleBtn" type="button" class="gizmo-toggle-btn active" aria-pressed="true"
               title="Show or hide on-canvas graph transformation handles"
-              aria-label="Toggle on-canvas graph transformation gizmos"
-              data-i18n-title="ui.gizmoToggleTitle" data-i18n-aria="ui.gizmoToggleAria">
+              aria-label="Toggle on-canvas graph transformation gizmos" data-i18n-title="ui.gizmoToggleTitle"
+              data-i18n-aria="ui.gizmoToggleAria">
               <svg viewBox="0 0 16 16" class="gizmo-toggle-icon" aria-hidden="true">
                 <circle cx="5" cy="11" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
-                <path d="M7.5 11H14M12 9l2 2-2 2M5 8.5V2M3 4l2-2 2 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M7.5 11H14M12 9l2 2-2 2M5 8.5V2M3 4l2-2 2 2" fill="none" stroke="currentColor"
+                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
               <span id="gizmoToggleText" data-i18n="ui.gizmoToggleOn">Gizmos: On</span>
             </button>
             <button id="labelsPointToggleBtn" type="button" class="gizmo-toggle-btn active" aria-pressed="true"
-              title="Show or hide on-canvas labels and test point"
-              aria-label="Toggle on-canvas labels and test point"
+              title="Show or hide on-canvas labels and test point" aria-label="Toggle on-canvas labels and test point"
               data-i18n-title="ui.labelsPointToggleTitle" data-i18n-aria="ui.labelsPointToggleAria">
               <svg viewBox="0 0 16 16" class="gizmo-toggle-icon" aria-hidden="true">
                 <circle cx="4" cy="11.5" r="2.1" fill="currentColor" />
-                <rect x="6.5" y="2.5" width="7.5" height="5.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                <rect x="6.5" y="2.5" width="7.5" height="5.5" rx="1.5" fill="none" stroke="currentColor"
+                  stroke-width="1.5" />
                 <path d="M8.3 5.25h3.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
               </svg>
               <span id="labelsPointToggleText" data-i18n="ui.labelsPointToggleOn">Labels &amp; Point: On</span>
             </button>
             <button id="snapGridToggleBtn" type="button" class="gizmo-toggle-btn" aria-pressed="false"
-              title="Snap graph point and gizmo dragging to grid"
-              aria-label="Toggle snap to grid"
+              title="Snap graph point and gizmo dragging to grid" aria-label="Toggle snap to grid"
               data-i18n-title="ui.snapGridToggleTitle" data-i18n-aria="ui.snapGridToggleAria" style="display: none;">
               <svg viewBox="0 0 16 16" class="gizmo-toggle-icon" aria-hidden="true">
-                <path d="M5 1.5v13M11 1.5v13M1.5 5h13M1.5 11h13" fill="none" stroke="currentColor" stroke-width="1.25" stroke-opacity="0.65" stroke-linecap="round" />
+                <path d="M5 1.5v13M11 1.5v13M1.5 5h13M1.5 11h13" fill="none" stroke="currentColor" stroke-width="1.25"
+                  stroke-opacity="0.65" stroke-linecap="round" />
                 <circle cx="11" cy="5" r="2.3" fill="currentColor" />
               </svg>
               <span id="snapGridToggleText" data-i18n="ui.snapGridToggleOff">Grid Snap: Off</span>
@@ -184,14 +193,14 @@
             <button id="zoomResetBtn" type="button" class="zoom-ctrl-btn zoom-reset-btn" title="Reset zoom and pan (0)"
               aria-label="Reset zoom and pan" data-i18n-title="ui.zoomResetTitle"
               data-i18n-aria="ui.zoomResetAria">100%</button>
-            <button id="zoomOutBtn" type="button" class="zoom-ctrl-btn" title="Zoom out (-)"
-              aria-label="Zoom out" data-i18n-title="ui.zoomOutTitle" data-i18n-aria="ui.zoomOutAria">&minus;</button>
-            <button id="canvasHelpBtn" type="button" class="zoom-ctrl-btn zoom-help-btn" title="Controls &amp; shortcuts"
-              aria-label="Controls and keyboard shortcuts" aria-expanded="false" aria-controls="canvasHelpPopover"
-              data-i18n-title="ui.helpTitle" data-i18n-aria="ui.helpAria">?</button>
+            <button id="zoomOutBtn" type="button" class="zoom-ctrl-btn" title="Zoom out (-)" aria-label="Zoom out"
+              data-i18n-title="ui.zoomOutTitle" data-i18n-aria="ui.zoomOutAria">&minus;</button>
+            <button id="canvasHelpBtn" type="button" class="zoom-ctrl-btn zoom-help-btn"
+              title="Controls &amp; shortcuts" aria-label="Controls and keyboard shortcuts" aria-expanded="false"
+              aria-controls="canvasHelpPopover" data-i18n-title="ui.helpTitle" data-i18n-aria="ui.helpAria">?</button>
           </div>
-          <div id="canvasHelpPopover" class="canvas-help-popover" role="dialog" aria-label="Controls and keyboard shortcuts"
-            data-i18n-aria="ui.helpAria" hidden>
+          <div id="canvasHelpPopover" class="canvas-help-popover" role="dialog"
+            aria-label="Controls and keyboard shortcuts" data-i18n-aria="ui.helpAria" hidden>
             <div class="canvas-help-title" data-i18n="ui.helpTitle">Controls &amp; shortcuts</div>
             <dl class="canvas-help-list">
               <div class="canvas-help-row">
@@ -232,17 +241,24 @@
           <div id="physicsLockOverlay" class="physics-lock-overlay" hidden>
             <div class="physics-lock-card">
               <svg viewBox="0 0 24 24" class="physics-lock-icon" aria-hidden="true">
-                <rect x="4.5" y="10.5" width="15" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
-                <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                <rect x="4.5" y="10.5" width="15" height="10" rx="2.2" fill="none" stroke="currentColor"
+                  stroke-width="1.8" />
+                <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" />
               </svg>
               <h3 class="physics-lock-title" data-i18n="ui.physicsLockTitle">Physics simulations require sign-in</h3>
-              <p class="physics-lock-desc" data-i18n="ui.physicsLockDesc">Sign in with Google to interact with this simulation and sync your preferences.</p>
+              <p class="physics-lock-desc" data-i18n="ui.physicsLockDesc">Sign in with Google to interact with this
+                simulation and sync your preferences.</p>
               <button id="physicsLockSignInBtn" class="auth-google-btn" type="button">
                 <svg viewBox="0 0 24 24" class="auth-google-icon" aria-hidden="true">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                  <path fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                  <path fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                  <path fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                  <path fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
                 </svg>
                 <span data-i18n="ui.physicsLockBtn">Sign in with Google</span>
               </button>
@@ -290,7 +306,8 @@
     <div id="calculatorDrawer" class="calc-drawer hidden">
       <div class="calc-header">
         <span data-i18n="ui.calcTitle">Scientific Calculator</span>
-        <button id="closeCalcBtn" class="icon-btn" aria-label="Close calculator" data-i18n-aria="ui.closeCalcAria">&times;</button>
+        <button id="closeCalcBtn" class="icon-btn" aria-label="Close calculator"
+          data-i18n-aria="ui.closeCalcAria">&times;</button>
       </div>
       <div class="calc-body">
         <div id="calcHistory" class="calc-history"></div>
@@ -336,9 +353,11 @@
 
           <button type="button" data-action="backspace" class="key-secondary" aria-label="Backspace"
             data-i18n-aria="ui.calcBackspaceAria">&#9003;</button>
-          <button type="button" data-action="eval" class="key-equals" style="grid-column: span 3;" data-i18n="ui.calcEquals">Calculate (=)</button>
+          <button type="button" data-action="eval" class="key-equals" style="grid-column: span 3;"
+            data-i18n="ui.calcEquals">Calculate (=)</button>
         </div>
-        <p class="calc-hint" data-i18n-html="ui.calcHintHtml">Tip: Use <code>nthRoot(x, n)</code> for n-th root and <code>log(x, base)</code> for any
+        <p class="calc-hint" data-i18n-html="ui.calcHintHtml">Tip: Use <code>nthRoot(x, n)</code> for n-th root and
+          <code>log(x, base)</code> for any
           base logarithm.</p>
       </div>
     </div>
@@ -354,13 +373,18 @@
 
         <!-- View 1: Google Sign-In -->
         <div id="authProviderView" class="auth-modal-body">
-          <p class="auth-modal-subtitle" data-i18n="ui.authModalSubtitle">Sign in with Google to save your profile, sync settings, and unlock Physics simulations.</p>
+          <p class="auth-modal-subtitle" data-i18n="ui.authModalSubtitle">Sign in with Google to save your profile, sync
+            settings, and unlock Physics simulations.</p>
           <button id="authGoogleBtn" class="auth-google-btn" type="button">
             <svg viewBox="0 0 24 24" class="auth-google-icon" aria-hidden="true">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+              <path fill="#4285F4"
+                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+              <path fill="#34A853"
+                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+              <path fill="#FBBC05"
+                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+              <path fill="#EA4335"
+                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
             </svg>
             <span id="authGoogleBtnText" data-i18n="ui.continueWithGoogle">Continue with Google</span>
           </button>
@@ -369,28 +393,34 @@
 
         <!-- View 2: Username Setup / Edit -->
         <div id="authUsernameView" class="auth-modal-body" hidden>
-          <p id="authUsernameSubtitle" class="auth-modal-subtitle" data-i18n="ui.onboardingUsernameSubtitle">This name is shown in the lab instead of your real name.</p>
+          <p id="authUsernameSubtitle" class="auth-modal-subtitle" data-i18n="ui.onboardingUsernameSubtitle">This name
+            is shown in the lab instead of your real name.</p>
           <form id="authUsernameForm" class="auth-form" novalidate>
             <label for="authUsernameInput" class="auth-field-label" data-i18n="ui.usernameLabel">Username</label>
-            <input id="authUsernameInput" class="auth-text-input" type="text" maxlength="24" autocomplete="off" spellcheck="false"
-              placeholder="e.g. Ádám Kovács" data-i18n-placeholder="ui.usernamePlaceholder" />
-            <p class="auth-field-hint" data-i18n="ui.usernameHint">At least 5 letters or numbers (max 24 chars). Supports accented letters, numbers, spaces, . _ -</p>
+            <input id="authUsernameInput" class="auth-text-input" type="text" maxlength="24" autocomplete="off"
+              spellcheck="false" placeholder="e.g. Ádám Kovács" data-i18n-placeholder="ui.usernamePlaceholder" />
+            <p class="auth-field-hint" data-i18n="ui.usernameHint">At least 5 letters or numbers (max 24 chars).
+              Supports accented letters, numbers, spaces, . _ -</p>
             <div id="authUsernameStatus" class="auth-username-status" aria-live="polite"></div>
             <div id="authSuggestionsWrap" class="auth-suggestions-wrap" hidden>
-              <div id="authSuggestionsLabel" class="auth-suggestions-label" data-i18n="ui.usernameSuggestionsLabel">Available suggestions:</div>
+              <div id="authSuggestionsLabel" class="auth-suggestions-label" data-i18n="ui.usernameSuggestionsLabel">
+                Available suggestions:</div>
               <div id="authSuggestionsList" class="auth-suggestions-list"></div>
             </div>
             <div id="authUsernameError" class="auth-error-banner" role="alert" hidden></div>
             <div class="auth-modal-actions">
-              <button id="authUsernameSecondaryBtn" class="btn auth-btn-secondary" type="button" data-i18n="ui.signOut">Sign out</button>
-              <button id="authUsernameSubmitBtn" class="btn auth-btn-primary" type="submit" disabled data-i18n="ui.usernameNext">Next</button>
+              <button id="authUsernameSecondaryBtn" class="btn auth-btn-secondary" type="button"
+                data-i18n="ui.signOut">Sign out</button>
+              <button id="authUsernameSubmitBtn" class="btn auth-btn-primary" type="submit" disabled
+                data-i18n="ui.usernameNext">Next</button>
             </div>
           </form>
         </div>
 
         <!-- View 3: Direct Avatar Picker -->
         <div id="authAvatarView" class="auth-modal-body" hidden>
-          <p id="authAvatarSubtitle" class="auth-modal-subtitle" data-i18n="ui.onboardingAvatarSubtitle">Pick an option below or upload your own photo.</p>
+          <p id="authAvatarSubtitle" class="auth-modal-subtitle" data-i18n="ui.onboardingAvatarSubtitle">Pick an option
+            below or upload your own photo.</p>
           <div id="authAvatarGrid" class="avatar-choice-grid" role="group" aria-label="Profile picture options"></div>
           <div id="authInitialsColorWrap" class="avatar-color-wrap" hidden>
             <span class="auth-field-label" data-i18n="ui.avatarColorLabel">Initials color</span>
@@ -398,15 +428,18 @@
           </div>
           <button id="authAvatarUploadBtn" class="btn auth-upload-btn" type="button">
             <svg viewBox="0 0 20 20" class="auth-upload-icon" aria-hidden="true">
-              <path d="M10 13V4m0 0L6.5 7.5M10 4l3.5 3.5M4 14.5v1a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M10 13V4m0 0L6.5 7.5M10 4l3.5 3.5M4 14.5v1a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-1"
+                fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <span data-i18n="ui.avatarUploadBtn">Upload custom picture</span>
           </button>
           <input id="authAvatarFileInput" type="file" accept="image/*" hidden />
           <div id="authAvatarError" class="auth-error-banner" role="alert" hidden></div>
           <div class="auth-modal-actions">
-            <button id="authAvatarBackBtn" class="btn auth-btn-secondary" type="button" data-i18n="ui.avatarBack">Back</button>
-            <button id="authAvatarSaveBtn" class="btn auth-btn-primary" type="button" data-i18n="ui.avatarFinish">Save &amp; finish</button>
+            <button id="authAvatarBackBtn" class="btn auth-btn-secondary" type="button"
+              data-i18n="ui.avatarBack">Back</button>
+            <button id="authAvatarSaveBtn" class="btn auth-btn-primary" type="button" data-i18n="ui.avatarFinish">Save
+              &amp; finish</button>
           </div>
         </div>
 
@@ -417,13 +450,15 @@
             <canvas id="authCropCanvas" class="auth-crop-canvas"></canvas>
           </div>
           <label class="auth-crop-zoom-wrap" for="authCropZoomInput">
-            <input id="authCropZoomInput" class="auth-crop-zoom-input" type="range" min="1" max="3" step="0.01" value="1"
-              aria-label="Zoom picture" data-i18n-aria="ui.avatarCropZoomAria" />
+            <input id="authCropZoomInput" class="auth-crop-zoom-input" type="range" min="1" max="3" step="0.01"
+              value="1" aria-label="Zoom picture" data-i18n-aria="ui.avatarCropZoomAria" />
           </label>
           <div id="authCropError" class="auth-error-banner" role="alert" hidden></div>
           <div class="auth-modal-actions">
-            <button id="authCropCancelBtn" class="btn auth-btn-secondary" type="button" data-i18n="ui.avatarCropCancel">Cancel</button>
-            <button id="authCropApplyBtn" class="btn auth-btn-primary" type="button" data-i18n="ui.avatarCropApply">Use picture</button>
+            <button id="authCropCancelBtn" class="btn auth-btn-secondary" type="button"
+              data-i18n="ui.avatarCropCancel">Cancel</button>
+            <button id="authCropApplyBtn" class="btn auth-btn-primary" type="button" data-i18n="ui.avatarCropApply">Use
+              picture</button>
           </div>
         </div>
 
@@ -436,7 +471,8 @@
                 <div class="profile-field-label" data-i18n="ui.profilePictureLabel">Profile picture</div>
               </div>
             </div>
-            <button id="authProfileChangePicBtn" class="btn auth-btn-secondary" type="button" data-i18n="ui.profileChangePictureBtn">Change picture</button>
+            <button id="authProfileChangePicBtn" class="btn auth-btn-secondary" type="button"
+              data-i18n="ui.profileChangePictureBtn">Change picture</button>
           </div>
           <div class="profile-divider"></div>
           <div class="profile-row">
@@ -445,7 +481,8 @@
               <div id="authProfileUsername" class="profile-username-value"></div>
               <div id="authProfileCooldownNote" class="profile-cooldown-note" hidden></div>
             </div>
-            <button id="authProfileChangeNameBtn" class="btn auth-btn-secondary" type="button" data-i18n="ui.profileChangeUsernameBtn">Change username</button>
+            <button id="authProfileChangeNameBtn" class="btn auth-btn-secondary" type="button"
+              data-i18n="ui.profileChangeUsernameBtn">Change username</button>
           </div>
           <div class="profile-divider"></div>
           <div class="profile-summary-grid">
@@ -465,8 +502,8 @@
 
   <!-- Localization Engine & Dictionaries -->
   <script defer src="i18n.js"></script>
-  <script defer src="locales/en.js?v=2"></script>
-  <script defer src="locales/hu.js?v=2"></script>
+  <script defer src="locales/en.js?v=9"></script>
+  <script defer src="locales/hu.js?v=9"></script>
 
   <!-- Core Modules -->
   <script defer src="core/lab-utils.js"></script>
@@ -474,7 +511,7 @@
   <script defer src="core/gizmo-engine.js"></script>
   <script defer src="core/point-editor.js"></script>
   <script defer src="core/calc-drawer.js"></script>
-  <script defer src="core/auth-drawer.js?v=2"></script>
+  <script defer src="core/auth-drawer.js?v=3"></script>
 
   <!-- Load Topics (Add new topic scripts here!) -->
   <script defer src="topics/math-functions-linear.js"></script>
@@ -497,6 +534,7 @@
   <script defer src="topics/math-trig-arcsin.js"></script>
   <script defer src="topics/math-trig-arccos.js"></script>
   <script defer src="topics/math-trig-arctan.js"></script>
+  <script defer src="topics/math-equations-balance.js?v=22"></script>
   <script defer src="topics/physics-projectile.js"></script>
   <script defer src="topics/physics-rectilinear.js"></script>
   <script defer src="topics/physics-lorentz.js"></script>
@@ -505,7 +543,7 @@
   <script defer src="topics/physics-orbit.js"></script>
 
   <!-- Core App Engine -->
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=8"></script>
 </body>
 
 </html>

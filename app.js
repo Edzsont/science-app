@@ -334,6 +334,18 @@
               breadcrumbKey: "categories.trigonometry"
             }
           ]
+        },
+        {
+          key: "equations",
+          labelKey: "subgroups.equations",
+          defaultExpanded: true,
+          entries: [
+            {
+              entryId: "balance-scale",
+              topicId: "balance-scale",
+              breadcrumbKey: "categories.equations"
+            }
+          ]
         }
       ]
     },
@@ -455,7 +467,8 @@
     const targetTab = tab || paramTabs[activeTabIndex];
     return {
       ...baseCtx,
-      graphName: getTabNameInfo(targetTab, activeTopic, baseCtx)
+      graphName: getTabNameInfo(targetTab, activeTopic, baseCtx),
+      simState: (targetTab && targetTab.simState) || simState
     };
   }
 
@@ -599,7 +612,7 @@
       try {
         localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sb));
         localStorage.setItem(INSPECTOR_WIDTH_KEY, String(insp));
-      } catch (_) {}
+      } catch (_) { }
     }
     resizeCanvas();
   }
@@ -621,7 +634,7 @@
       document.body.classList.add("resizing-columns");
       try {
         resizerEl.setPointerCapture(e.pointerId);
-      } catch (_) {}
+      } catch (_) { }
     });
 
     resizerEl.addEventListener("pointermove", (e) => {
@@ -643,7 +656,7 @@
       applyColumnWidths(sidebarWidthPx, inspectorWidthPx, { persist: true });
       try {
         resizerEl.releasePointerCapture(pid !== undefined ? pid : e.pointerId);
-      } catch (_) {}
+      } catch (_) { }
     };
 
     resizerEl.addEventListener("pointerup", endDrag);
@@ -704,7 +717,7 @@
     if (typeof topic.getGenericFormulaLatex === "function") {
       try {
         return topic.getGenericFormulaLatex(currentParams || params || {}, context);
-      } catch (_) {}
+      } catch (_) { }
     }
     if (topic.genericFormula) return topic.genericFormula;
     if (typeof topic.getFormulaLatex === "function" && Array.isArray(topic.sliders)) {
@@ -712,7 +725,7 @@
       topic.sliders.forEach(s => { defaults[s.id] = s.default; });
       try {
         return topic.getFormulaLatex(defaults, context);
-      } catch (_) {}
+      } catch (_) { }
     }
     return "";
   }
@@ -758,14 +771,14 @@
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") return parsed;
       }
-    } catch (_) {}
+    } catch (_) { }
     return {};
   }
 
   function saveSidebarGroupState(state) {
     try {
       localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(state));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function setGroupCollapsed(groupEl, toggleBtn, collapsed) {
@@ -1128,12 +1141,12 @@
     const id = entry.entryId || entry.topicId;
     try {
       localStorage.setItem(STORAGE_KEY, id);
-    } catch (_) {}
+    } catch (_) { }
     try {
       if (window.location.hash !== `#${encodeURIComponent(id)}`) {
         window.history.replaceState(null, "", `#${encodeURIComponent(id)}`);
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function getSavedEntry() {
@@ -1144,7 +1157,7 @@
     if (!savedId) {
       try {
         savedId = localStorage.getItem(STORAGE_KEY) || "";
-      } catch (_) {}
+      } catch (_) { }
     }
     if (!savedId) return navEntries[0] || null;
 
@@ -1191,7 +1204,7 @@
     if (!key) return;
     try {
       localStorage.setItem(key, color);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function getDetailVisStorageKey(topic, entry) {
@@ -1217,7 +1230,7 @@
     if (!key) return;
     try {
       localStorage.setItem(key, JSON.stringify(mapObj || {}));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function syncDetailDefaultsFromItems(items) {
@@ -1248,7 +1261,7 @@
   }
 
   function supportsMultiTabs(topic) {
-    return Boolean(topic && (!topic.animated || topic.multiTab));
+    return Boolean(topic && !topic.disableMultiTabs && (!topic.animated || topic.multiTab));
   }
 
   function supportsAddParamTabs(topic) {
@@ -1386,7 +1399,7 @@
         draggingMultiCanvasTime = true;
         hoverMultiCanvasTime = tVal;
         if (typeof panelCanvas.setPointerCapture === "function") {
-          try { panelCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+          try { panelCanvas.setPointerCapture(e.pointerId); } catch (_) { }
         }
         applySimTime(tVal);
       });
@@ -1411,7 +1424,7 @@
         if (draggingMultiCanvasTime) {
           draggingMultiCanvasTime = false;
           if (typeof panelCanvas.releasePointerCapture === "function") {
-            try { panelCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+            try { panelCanvas.releasePointerCapture(e.pointerId); } catch (_) { }
           }
           requestRender();
         }
@@ -1529,7 +1542,7 @@
     showTransformGizmo = Boolean(nextVal);
     try {
       localStorage.setItem(GIZMO_STORAGE_KEY, String(showTransformGizmo));
-    } catch (_) {}
+    } catch (_) { }
     if (!showTransformGizmo) {
       lastAnchorTap = null;
       hoveredGizmoHandleId = null;
@@ -1549,7 +1562,7 @@
     showLabelsAndPoint = Boolean(nextVal);
     try {
       localStorage.setItem(LABELS_POINT_STORAGE_KEY, String(showLabelsAndPoint));
-    } catch (_) {}
+    } catch (_) { }
     if (!showLabelsAndPoint) {
       pointEditorCtrl.close();
       hoveredLabelTabIndex = -1;
@@ -1578,7 +1591,7 @@
     snapPointToGrid = Boolean(nextVal);
     try {
       localStorage.setItem(GRID_SNAP_STORAGE_KEY, String(snapPointToGrid));
-    } catch (_) {}
+    } catch (_) { }
     hoverCurvePoint = null;
     updateSnapGridToggleUI();
     updateCanvasHudAvoidRects();
@@ -2139,6 +2152,9 @@
       } else {
         if (activeTopic.onParamChange) {
           activeTopic.onParamChange(activeTopic.animated ? committedSimParams : params, simState);
+        }
+        if (typeof activeTopic.onReset === "function") {
+          activeTopic.onReset(activeTopic.animated ? committedSimParams : params, simState, createTopicPointerHelpers());
         }
         if (activeTopic.animated && activeTopic.init) {
           simState = activeTopic.init(committedSimParams);
@@ -2837,6 +2853,13 @@
 
       setPlotColor(params.plotColor, { skipSave: true });
     }
+
+    if (typeof activeTopic.renderExtraControls === "function") {
+      activeTopic.renderExtraControls(slidersContainer, params, simState, {
+        requestRender,
+        refreshFormula: updateFormulaAndReadout
+      });
+    }
   }
 
   function renderCanvasFormulas() {
@@ -3005,8 +3028,8 @@
     }
     const liveParams = activeTopic.animated
       ? (shouldPreview
-          ? params
-          : ((activeTab && activeTab.committedParams) || committedSimParams))
+        ? params
+        : ((activeTab && activeTab.committedParams) || committedSimParams))
       : params;
     const liveState = activeTopic.animated
       ? ((activeTab && activeTab.simState) || simState)
@@ -3760,7 +3783,7 @@
     }
     try {
       canvas.setPointerCapture(pointerId);
-    } catch (_) {}
+    } catch (_) { }
     requestRender();
   }
 
@@ -3782,11 +3805,33 @@
     }
   });
 
+  function createTopicPointerHelpers() {
+    return {
+      requestRender,
+      refreshFormula: updateFormulaAndReadout,
+      setCursor: (c) => {
+        canvas.style.cursor = c || "default";
+      }
+    };
+  }
+
   canvas.addEventListener("pointerdown", (e) => {
-    if (!supportsCoordinateZoom(activeTopic)) return;
     const rect = canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
+
+    if (!supportsCoordinateZoom(activeTopic)) {
+      if (activeTopic && typeof activeTopic.onPointerDown === "function") {
+        const handled = activeTopic.onPointerDown(mx, my, e, params, simState, createTopicPointerHelpers());
+        if (handled) {
+          e.preventDefault();
+          try {
+            canvas.setPointerCapture(e.pointerId);
+          } catch (_) { }
+        }
+      }
+      return;
+    }
 
     if (e.pointerType === "touch") {
       activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -3805,7 +3850,7 @@
         anchorTouch2Gesture(!wasTouch2);
         try {
           canvas.setPointerCapture(e.pointerId);
-        } catch (_) {}
+        } catch (_) { }
         requestRender();
         return;
       }
@@ -3847,7 +3892,7 @@
           hoverCurvePoint = null;
           try {
             canvas.setPointerCapture(e.pointerId);
-          } catch (_) {}
+          } catch (_) { }
           requestRender();
           return;
         }
@@ -3887,7 +3932,7 @@
             hoverCurvePoint = null;
             try {
               canvas.setPointerCapture(e.pointerId);
-            } catch (_) {}
+            } catch (_) { }
             requestRender();
           }
         }
@@ -3910,7 +3955,7 @@
           hoverCurvePoint = null;
           try {
             canvas.setPointerCapture(e.pointerId);
-          } catch (_) {}
+          } catch (_) { }
           requestRender();
           return;
         }
@@ -3970,7 +4015,7 @@
             hoverCurvePoint = null;
             try {
               canvas.setPointerCapture(e.pointerId);
-            } catch (_) {}
+            } catch (_) { }
             requestRender();
           }
         }
@@ -3992,7 +4037,7 @@
         }
         try {
           canvas.setPointerCapture(e.pointerId);
-        } catch (_) {}
+        } catch (_) { }
         requestRender();
         return;
       }
@@ -4034,7 +4079,7 @@
           hoverCurvePoint = null;
           try {
             canvas.setPointerCapture(e.pointerId);
-          } catch (_) {}
+          } catch (_) { }
           requestRender();
         }
       }
@@ -4061,7 +4106,7 @@
       canvas.style.cursor = "grabbing";
       try {
         canvas.setPointerCapture(e.pointerId);
-      } catch (_) {}
+      } catch (_) { }
       return;
     }
 
@@ -4107,7 +4152,7 @@
         canvas.style.cursor = "grabbing";
         try {
           canvas.setPointerCapture(e.pointerId);
-        } catch (_) {}
+        } catch (_) { }
         requestRender();
         return;
       }
@@ -4148,7 +4193,7 @@
           canvas.style.cursor = "grabbing";
           try {
             canvas.setPointerCapture(e.pointerId);
-          } catch (_) {}
+          } catch (_) { }
           requestRender();
         }
       }
@@ -4173,7 +4218,7 @@
         canvas.style.cursor = "grabbing";
         try {
           canvas.setPointerCapture(e.pointerId);
-        } catch (_) {}
+        } catch (_) { }
         requestRender();
         return;
       }
@@ -4234,7 +4279,7 @@
           canvas.style.cursor = "grabbing";
           try {
             canvas.setPointerCapture(e.pointerId);
-          } catch (_) {}
+          } catch (_) { }
           requestRender();
         }
       }
@@ -4258,7 +4303,7 @@
       canvas.style.cursor = "grabbing";
       try {
         canvas.setPointerCapture(e.pointerId);
-      } catch (_) {}
+      } catch (_) { }
       requestRender();
       return;
     }
@@ -4301,14 +4346,25 @@
         canvas.style.cursor = "grabbing";
         try {
           canvas.setPointerCapture(e.pointerId);
-        } catch (_) {}
+        } catch (_) { }
         requestRender();
       }
     }
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (!supportsCoordinateZoom(activeTopic)) return;
+    if (!supportsCoordinateZoom(activeTopic)) {
+      if (activeTopic && typeof activeTopic.onPointerMove === "function") {
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const handled = activeTopic.onPointerMove(mx, my, e, params, simState, createTopicPointerHelpers());
+        if (handled && e.pointerType === "touch") {
+          e.preventDefault();
+        }
+      }
+      return;
+    }
 
     if (e.pointerType === "touch") {
       if (activeTouches.has(e.pointerId)) {
@@ -4775,7 +4831,7 @@
           anchorTouch2Gesture(false);
           try {
             canvas.releasePointerCapture(e.pointerId);
-          } catch (_) {}
+          } catch (_) { }
           return;
         }
         pinchLastDist = 0;
@@ -4784,10 +4840,21 @@
       }
     }
 
+    if (!supportsCoordinateZoom(activeTopic) && activeTopic && typeof activeTopic.onPointerUp === "function") {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      activeTopic.onPointerUp(mx, my, e, params, simState, createTopicPointerHelpers());
+      try {
+        canvas.releasePointerCapture(e.pointerId);
+      } catch (_) { }
+      return;
+    }
+
     if (draggingTabIndex === -1 && !draggingSimTime && !draggingGizmoHandleId && panMode === null) {
       try {
         canvas.releasePointerCapture(e.pointerId);
-      } catch (_) {}
+      } catch (_) { }
       return;
     }
 
@@ -4864,7 +4931,7 @@
     updateIdleCursor();
     try {
       canvas.releasePointerCapture(e.pointerId);
-    } catch (_) {}
+    } catch (_) { }
     requestRender();
   }
 
@@ -4872,6 +4939,10 @@
   canvas.addEventListener("pointercancel", endPointerAction);
   canvas.addEventListener("pointerleave", () => {
     cancelPendingHoverSample();
+    if (!supportsCoordinateZoom(activeTopic) && activeTopic && typeof activeTopic.onPointerLeave === "function") {
+      activeTopic.onPointerLeave(simState, createTopicPointerHelpers());
+      return;
+    }
     if (draggingTabIndex === -1 && !draggingSimTime && !draggingGizmoHandleId && panMode === null) {
       const hadHover =
         hoveredTabIndex !== -1 ||
@@ -5193,7 +5264,9 @@
       const readoutText = activeTopic.render(ctx, width, height, simParams, simState, {
         previewParams: params,
         view: viewState,
+        dt,
         playbackSpeed: simPlaybackSpeed,
+        refreshFormula: updateFormulaAndReadout,
         graphName: paramTabs[0] ? getTabNameInfo(paramTabs[0]) : null
       });
       if (showTransformGizmo && supportsTransformGizmo(activeTopic)) {
@@ -5216,13 +5289,27 @@
     const dt = Math.min(Math.max(rawDt, 0), 0.25);
     lastTimestamp = timestamp;
     const continuous = shouldAnimateContinuously();
+    const topicAnimating = Boolean(
+      activeTopic &&
+      typeof activeTopic.needsAnimationFrame === "function" &&
+      activeTopic.needsAnimationFrame(simState)
+    );
+    const topicShouldDraw = topicAnimating && (
+      typeof activeTopic.shouldRenderFrame !== "function" ||
+      activeTopic.shouldRenderFrame(simState, timestamp)
+    );
 
-    if (needsRender || continuous) {
+    if (needsRender || continuous || topicShouldDraw) {
       needsRender = false;
       drawScene(dt, continuous);
     }
 
-    if (continuous || needsRender) {
+    const stillAnimating = Boolean(
+      activeTopic &&
+      typeof activeTopic.needsAnimationFrame === "function" &&
+      activeTopic.needsAnimationFrame(simState)
+    );
+    if (continuous || stillAnimating || needsRender) {
       scheduleLoop();
     }
   }
@@ -5230,6 +5317,12 @@
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       lastTimestamp = performance.now();
+      if (
+        shouldAnimateContinuously() ||
+        (activeTopic && typeof activeTopic.needsAnimationFrame === "function" && activeTopic.needsAnimationFrame(simState))
+      ) {
+        scheduleLoop();
+      }
     }
   });
 
@@ -5241,7 +5334,7 @@
     document.documentElement.dataset.theme = next;
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch (_) {}
+    } catch (_) { }
     if (themeToggleBtn) {
       themeToggleBtn.setAttribute("aria-checked", String(next === "light"));
       themeToggleBtn.querySelectorAll("[data-theme-opt]").forEach(el => {
@@ -5282,7 +5375,7 @@
               localStorage.setItem(savedKey, colorMap.get(savedColor.toLowerCase()));
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }
     if (slidersContainer) {
@@ -5319,7 +5412,7 @@
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
       if (saved === "light" || saved === "dark") return saved;
-    } catch (_) {}
+    } catch (_) { }
     return "dark";
   }
 
@@ -5327,6 +5420,7 @@
   let isApplyingRemotePrefs = false;
 
   function isActivePhysicsLocked() {
+    if (!authModule || !authModule.AUTH_ENABLED) return false;
     if (!activeEntry || activeEntry.subjectKey !== "physics") return false;
     return !(authDrawerCtrl && authDrawerCtrl.hasCompletedProfile());
   }
@@ -5358,7 +5452,7 @@
 
   if (physicsLockSignInBtn) {
     physicsLockSignInBtn.addEventListener("click", () => {
-      if (authDrawerCtrl) authDrawerCtrl.openSignIn();
+      if (authDrawerCtrl && authModule && authModule.AUTH_ENABLED) authDrawerCtrl.openSignIn();
     });
   }
 
@@ -5444,6 +5538,11 @@
     if (e.key === "Escape") {
       if (authDrawerCtrl && authDrawerCtrl.handleEscape()) {
         return;
+      }
+      if (activeTopic && typeof activeTopic.onKeyDown === "function") {
+        if (activeTopic.onKeyDown(e, params, simState, createTopicPointerHelpers())) {
+          return;
+        }
       }
       if (editingTabIndex !== -1) {
         editingTabIndex = -1;
@@ -5646,7 +5745,7 @@
   }
   if (typeof utils.ensureMathJs === "function") {
     const warmupMath = () => {
-      utils.ensureMathJs().catch(() => {});
+      utils.ensureMathJs().catch(() => { });
     };
     if (typeof window.requestIdleCallback === "function") {
       window.requestIdleCallback(warmupMath, { timeout: 2500 });
