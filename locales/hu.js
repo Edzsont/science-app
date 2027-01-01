@@ -174,12 +174,14 @@ window.LabI18n.registerLocale("hu", {
   subgroups: {
     functions: "Függvények",
     coordGeometry: "Koordinátageometria",
-    trigonometry: "Trigonometria"
+    trigonometry: "Trigonometria",
+    equations: "Egyenletek"
   },
   categories: {
     functions: "Matematika · Függvények",
     coordGeometry: "Matematika · Koordinátageometria",
     trigonometry: "Matematika · Trigonometria",
+    equations: "Matematika · Egyenletek",
     physics: "Fizika",
     algebra: "Matematika · Algebra",
     expLog: "Matematika · Exp. és Log.",
@@ -632,6 +634,42 @@ window.LabI18n.registerLocale("hu", {
         j: "Rántás (j = da/dt)",
         duration: "Időtartam (T)"
       }
+    },
+    "balance-scale": {
+      title: "Mérleg",
+      description: "Húzz geometriai súlyokat a bal és a jobb serpenyőbe, vagy kattints egy formára, majd a célserpenyőre az elhelyezéshez és áthelyezéshez. Eltávolításhoz húzd le a súlyt, vagy kattints rá duplán.",
+      sliders: {
+        wCircle: "Kör tömege",
+        wTriangle: "Háromszög tömege",
+        wSquare: "Négyzet tömege",
+        wHexagon: "Hatszög tömege"
+      },
+      shapes: {
+        circle: { one: "kör", many: "kör", label: "Kör" },
+        triangle: { one: "háromszög", many: "háromszög", label: "Háromszög" },
+        square: { one: "négyzet", many: "négyzet", label: "Négyzet" },
+        hexagon: { one: "hatszög", many: "hatszög", label: "Hatszög" }
+      },
+      empty: "Üres",
+      leftPlate: "Bal",
+      rightPlate: "Jobb",
+      clearPlates: "Serpenyők ürítése",
+      trayHint: "Kattints/húzd · +/− kapcsoló negatív tömegre vált · Duplakatt törli · Esc törli a kijelölést",
+      trayHintShort: "+/− negatív · Duplakatt törli",
+      plateFull: "Legfeljebb {n} súly serpenyőnként",
+      plateFullPos: "Legfeljebb {n} pozitív súly",
+      plateFullNeg: "Legfeljebb {n} negatív súly",
+      statusBalanced: "Egyensúly (=)",
+      statusLeftHeavier: "Bal nehezebb (>)",
+      statusRightHeavier: "Jobb nehezebb (<)",
+      severitySlight: "Enyhén nehezebb",
+      severityMedium: "Közepesen nehezebb",
+      severityVery: "Sokkal nehezebb",
+      diffLabel: "Δ = {diff} kg",
+      lineShapesLabel: "Formák",
+      lineNumericLabel: "Részletezés",
+      lineTotalLabel: "Összesen",
+      negativeTag: "negatív"
     }
   }
 });
