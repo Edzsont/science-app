@@ -331,6 +331,18 @@
               breadcrumbKey: "categories.trigonometry"
             }
           ]
+        },
+        {
+          key: "equations",
+          labelKey: "subgroups.equations",
+          defaultExpanded: true,
+          entries: [
+            {
+              entryId: "balance-scale",
+              topicId: "balance-scale",
+              breadcrumbKey: "categories.equations"
+            }
+          ]
         }
       ]
     },
@@ -452,7 +464,8 @@
     const targetTab = tab || paramTabs[activeTabIndex];
     return {
       ...baseCtx,
-      graphName: getTabNameInfo(targetTab, activeTopic, baseCtx)
+      graphName: getTabNameInfo(targetTab, activeTopic, baseCtx),
+      simState: (targetTab && targetTab.simState) || simState
     };
   }
 
@@ -1245,7 +1258,7 @@
   }
 
   function supportsMultiTabs(topic) {
-    return Boolean(topic && (!topic.animated || topic.multiTab));
+    return Boolean(topic && !topic.disableMultiTabs && (!topic.animated || topic.multiTab));
   }
 
   function supportsAddParamTabs(topic) {
@@ -2137,6 +2150,9 @@
         if (activeTopic.onParamChange) {
           activeTopic.onParamChange(activeTopic.animated ? committedSimParams : params, simState);
         }
+        if (typeof activeTopic.onReset === "function") {
+          activeTopic.onReset(activeTopic.animated ? committedSimParams : params, simState, createTopicPointerHelpers());
+        }
         if (activeTopic.animated && activeTopic.init) {
           simState = activeTopic.init(committedSimParams);
           if (activeTab) activeTab.simState = simState;
@@ -2833,6 +2849,13 @@
       slidersContainer.appendChild(colorRow);
 
       setPlotColor(params.plotColor, { skipSave: true });
+    }
+
+    if (typeof activeTopic.renderExtraControls === "function") {
+      activeTopic.renderExtraControls(slidersContainer, params, simState, {
+        requestRender,
+        refreshFormula: updateFormulaAndReadout
+      });
     }
   }
 
@@ -3778,11 +3801,33 @@
     }
   });
 
+  function createTopicPointerHelpers() {
+    return {
+      requestRender,
+      refreshFormula: updateFormulaAndReadout,
+      setCursor: (c) => {
+        canvas.style.cursor = c || "default";
+      }
+    };
+  }
+
   canvas.addEventListener("pointerdown", (e) => {
-    if (!supportsCoordinateZoom(activeTopic)) return;
     const rect = canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
+
+    if (!supportsCoordinateZoom(activeTopic)) {
+      if (activeTopic && typeof activeTopic.onPointerDown === "function") {
+        const handled = activeTopic.onPointerDown(mx, my, e, params, simState, createTopicPointerHelpers());
+        if (handled) {
+          e.preventDefault();
+          try {
+            canvas.setPointerCapture(e.pointerId);
+          } catch (_) {}
+        }
+      }
+      return;
+    }
 
     if (e.pointerType === "touch") {
       activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -4304,7 +4349,18 @@
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (!supportsCoordinateZoom(activeTopic)) return;
+    if (!supportsCoordinateZoom(activeTopic)) {
+      if (activeTopic && typeof activeTopic.onPointerMove === "function") {
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const handled = activeTopic.onPointerMove(mx, my, e, params, simState, createTopicPointerHelpers());
+        if (handled && e.pointerType === "touch") {
+          e.preventDefault();
+        }
+      }
+      return;
+    }
 
     if (e.pointerType === "touch") {
       if (activeTouches.has(e.pointerId)) {
@@ -4780,6 +4836,17 @@
       }
     }
 
+    if (!supportsCoordinateZoom(activeTopic) && activeTopic && typeof activeTopic.onPointerUp === "function") {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      activeTopic.onPointerUp(mx, my, e, params, simState, createTopicPointerHelpers());
+      try {
+        canvas.releasePointerCapture(e.pointerId);
+      } catch (_) {}
+      return;
+    }
+
     if (draggingTabIndex === -1 && !draggingSimTime && !draggingGizmoHandleId && panMode === null) {
       try {
         canvas.releasePointerCapture(e.pointerId);
@@ -4868,6 +4935,10 @@
   canvas.addEventListener("pointercancel", endPointerAction);
   canvas.addEventListener("pointerleave", () => {
     cancelPendingHoverSample();
+    if (!supportsCoordinateZoom(activeTopic) && activeTopic && typeof activeTopic.onPointerLeave === "function") {
+      activeTopic.onPointerLeave(simState, createTopicPointerHelpers());
+      return;
+    }
     if (draggingTabIndex === -1 && !draggingSimTime && !draggingGizmoHandleId && panMode === null) {
       const hadHover =
         hoveredTabIndex !== -1 ||
@@ -5189,7 +5260,9 @@
       const readoutText = activeTopic.render(ctx, width, height, simParams, simState, {
         previewParams: params,
         view: viewState,
+        dt,
         playbackSpeed: simPlaybackSpeed,
+        refreshFormula: updateFormulaAndReadout,
         graphName: paramTabs[0] ? getTabNameInfo(paramTabs[0]) : null
       });
       if (showTransformGizmo && supportsTransformGizmo(activeTopic)) {
@@ -5212,13 +5285,27 @@
     const dt = Math.min(Math.max(rawDt, 0), 0.25);
     lastTimestamp = timestamp;
     const continuous = shouldAnimateContinuously();
+    const topicAnimating = Boolean(
+      activeTopic &&
+      typeof activeTopic.needsAnimationFrame === "function" &&
+      activeTopic.needsAnimationFrame(simState)
+    );
+    const topicShouldDraw = topicAnimating && (
+      typeof activeTopic.shouldRenderFrame !== "function" ||
+      activeTopic.shouldRenderFrame(simState, timestamp)
+    );
 
-    if (needsRender || continuous) {
+    if (needsRender || continuous || topicShouldDraw) {
       needsRender = false;
       drawScene(dt, continuous);
     }
 
-    if (continuous || needsRender) {
+    const stillAnimating = Boolean(
+      activeTopic &&
+      typeof activeTopic.needsAnimationFrame === "function" &&
+      activeTopic.needsAnimationFrame(simState)
+    );
+    if (continuous || stillAnimating || needsRender) {
       scheduleLoop();
     }
   }
@@ -5226,6 +5313,12 @@
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       lastTimestamp = performance.now();
+      if (
+        shouldAnimateContinuously() ||
+        (activeTopic && typeof activeTopic.needsAnimationFrame === "function" && activeTopic.needsAnimationFrame(simState))
+      ) {
+        scheduleLoop();
+      }
     }
   });
 
@@ -5394,6 +5487,11 @@
     }
 
     if (e.key === "Escape") {
+      if (activeTopic && typeof activeTopic.onKeyDown === "function") {
+        if (activeTopic.onKeyDown(e, params, simState, createTopicPointerHelpers())) {
+          return;
+        }
+      }
       if (editingTabIndex !== -1) {
         editingTabIndex = -1;
         renderParamTabs();
