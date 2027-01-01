@@ -98,6 +98,7 @@ window.LabI18n.registerLocale("en", {
     calcHintHtml: "Tip: Use <code>nthRoot(x, n)</code> for n-th root and <code>log(x, base)</code> for any base logarithm.",
     calcError: "Error: Invalid expression",
     signIn: "Sign in",
+    signInDisabledTooltip: "Sign in is temporarily disabled",
     signOut: "Sign out",
     switchAccount: "Switch account",
     profile: "Profile",

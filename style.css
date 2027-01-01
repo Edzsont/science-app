@@ -2343,9 +2343,17 @@ input[type="range"] {
   transition: border-color 0.16s, background 0.16s;
 }
 
-.auth-signin-btn:hover {
+.auth-signin-btn:hover:not(:disabled) {
   border-color: var(--primary);
   background: var(--surface-alt);
+}
+
+.auth-signin-btn:disabled {
+  opacity: 0.52;
+  color: var(--text-muted);
+  border-color: var(--border);
+  background: var(--bg);
+  cursor: not-allowed;
 }
 
 .auth-signin-btn:focus-visible,

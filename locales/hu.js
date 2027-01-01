@@ -98,6 +98,7 @@ window.LabI18n.registerLocale("hu", {
     calcHintHtml: "Tipp: Használd az <code>nthRoot(x, n)</code> függvényt n-edik gyökhöz és a <code>log(x, alap)</code> függvényt tetszőleges alapú logaritmushoz.",
     calcError: "Hiba: Érvénytelen kifejezés",
     signIn: "Bejelentkezés",
+    signInDisabledTooltip: "A bejelentkezés átmenetileg ki van kapcsolva",
     signOut: "Kijelentkezés",
     switchAccount: "Fiók váltása",
     profile: "Profil",

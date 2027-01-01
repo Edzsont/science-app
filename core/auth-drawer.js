@@ -1,6 +1,9 @@
 (function () {
   window.LabCore = window.LabCore || {};
 
+  // Flip to true to re-enable Google sign-in, Firebase sync, and Physics topic locking.
+  const AUTH_ENABLED = false;
+
   const FIREBASE_VERSION = "11.4.0";
   const MIN_ALNUM_COUNT = 5;
   const MAX_USERNAME_LEN = 24;
@@ -210,6 +213,48 @@
 
     // Modal elements
     const authModalBackdrop = document.getElementById("authModalBackdrop");
+
+    // When disabled, skip Firebase loading, API calls, and auth modal wiring while keeping all code intact.
+    if (!AUTH_ENABLED) {
+      const applyDisabledAuthHeader = () => {
+        if (authSignInBtn) {
+          authSignInBtn.hidden = false;
+          authSignInBtn.disabled = true;
+          authSignInBtn.setAttribute("aria-disabled", "true");
+          authSignInBtn.textContent = t("ui.signIn");
+          authSignInBtn.title = t("ui.signInDisabledTooltip");
+        }
+        if (authAvatarBtn) {
+          authAvatarBtn.hidden = true;
+          authAvatarBtn.setAttribute("aria-expanded", "false");
+        }
+        if (authAccountMenu) authAccountMenu.hidden = true;
+        if (authModalBackdrop) authModalBackdrop.hidden = true;
+      };
+      applyDisabledAuthHeader();
+
+      return {
+        isEnabled() {
+          return false;
+        },
+        openSignIn() {},
+        openProfile() {},
+        syncPreference() {},
+        hasCompletedProfile() {
+          return false;
+        },
+        isSignedIn() {
+          return false;
+        },
+        handleEscape() {
+          return false;
+        },
+        refreshLocale() {
+          applyDisabledAuthHeader();
+        }
+      };
+    }
+
     const authModalDialog = document.getElementById("authModalDialog");
     const authModalTitle = document.getElementById("authModalTitle");
     const authModalCloseBtn = document.getElementById("authModalCloseBtn");
@@ -587,6 +632,9 @@
       const signedInReady = Boolean(currentUser && currentProfile && currentProfile.username);
       if (authSignInBtn) {
         authSignInBtn.hidden = signedInReady;
+        authSignInBtn.disabled = false;
+        authSignInBtn.removeAttribute("aria-disabled");
+        authSignInBtn.removeAttribute("title");
         authSignInBtn.textContent = t("ui.signIn");
       }
       if (authAvatarBtn) {
@@ -1660,6 +1708,9 @@
     }
 
     return {
+      isEnabled() {
+        return true;
+      },
       openSignIn() {
         if (currentUser && (!currentProfile || !currentProfile.username)) {
           openModal("signup-username");
@@ -1702,5 +1753,5 @@
     };
   }
 
-  window.LabCore.auth = { initAuthDrawer };
+  window.LabCore.auth = { AUTH_ENABLED, initAuthDrawer };
 })();

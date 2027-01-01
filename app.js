@@ -5420,6 +5420,7 @@
   let isApplyingRemotePrefs = false;
 
   function isActivePhysicsLocked() {
+    if (!authModule || !authModule.AUTH_ENABLED) return false;
     if (!activeEntry || activeEntry.subjectKey !== "physics") return false;
     return !(authDrawerCtrl && authDrawerCtrl.hasCompletedProfile());
   }
@@ -5451,7 +5452,7 @@
 
   if (physicsLockSignInBtn) {
     physicsLockSignInBtn.addEventListener("click", () => {
-      if (authDrawerCtrl) authDrawerCtrl.openSignIn();
+      if (authDrawerCtrl && authModule && authModule.AUTH_ENABLED) authDrawerCtrl.openSignIn();
     });
   }
 
