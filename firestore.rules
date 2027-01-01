@@ -1,0 +1,268 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Shared Hardened Primitives ───────────────────────────────────────────
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidReservationId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 128 && id.matches('^[A-Za-z0-9_\\-]+$');
+    }
+
+    function isValidProviderId(pid) {
+      return pid is string && pid == 'google.com';
+    }
+
+    function isValidUsername(val) {
+      return val is string
+        && val.size() >= 5
+        && val.size() <= 24
+        && val.matches('^[\\p{L}0-9][\\p{L}0-9._\\- ]{3,22}[\\p{L}0-9]$')
+        && !val.matches('.*[._\\- ]{2,}.*')
+        && val.replace('[._\\- ]', '').size() >= 5;
+    }
+
+    function isValidUsernameKey(val) {
+      return val is string
+        && val.size() >= 5
+        && val.size() <= 48
+        && !val.matches('.*[._\\- ]{2,}.*');
+    }
+
+    function isValidAvatarColor(hex) {
+      return hex is string && hex.size() == 7 && hex.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidAvatarPair(avatarType, avatarValue) {
+      return (avatarType == 'initials' && avatarValue is string && avatarValue == '')
+        || (avatarType == 'google'
+            && avatarValue is string
+            && avatarValue.size() >= 8
+            && avatarValue.size() <= 1024
+            && avatarValue.matches('^https://.*'))
+        || (avatarType == 'builtin'
+            && avatarValue is string
+            && avatarValue.size() >= 17
+            && avatarValue.size() <= 200
+            && avatarValue.matches('^/assets/avatars/[A-Za-z0-9._\\-]+$')
+            && !avatarValue.matches('.*\\.\\..*'))
+        || (avatarType == 'custom'
+            && avatarValue is string
+            && avatarValue.size() >= 32
+            && avatarValue.size() <= 45000
+            && avatarValue.matches('^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$'));
+    }
+
+    function isValidTheme(theme) {
+      return theme is string && (theme == 'light' || theme == 'dark');
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && (lang == 'en' || lang == 'hu');
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'usernameKey',
+          'reservationId',
+          'usernameChangeCount',
+          'lastUsernameChangedAt',
+          'avatarType',
+          'avatarValue',
+          'avatarColor',
+          'theme',
+          'language',
+          'providerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'username',
+          'usernameKey',
+          'reservationId',
+          'usernameChangeCount',
+          'lastUsernameChangedAt',
+          'avatarType',
+          'avatarValue',
+          'avatarColor',
+          'theme',
+          'language',
+          'providerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && data.uid == request.auth.uid
+        && isValidUsername(data.username)
+        && isValidUsernameKey(data.usernameKey)
+        && isValidReservationId(data.reservationId)
+        && data.usernameChangeCount is int && data.usernameChangeCount >= 0 && data.usernameChangeCount <= 1000
+        && data.lastUsernameChangedAt is timestamp
+        && data.avatarType is string
+        && isValidAvatarColor(data.avatarColor)
+        && isValidAvatarPair(data.avatarType, data.avatarValue)
+        && isValidTheme(data.theme)
+        && isValidLanguage(data.language)
+        && isValidProviderId(data.providerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameReservation(data) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'usernameKey',
+          'providerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'username',
+          'usernameKey',
+          'providerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == request.auth.uid
+        && isValidUsername(data.username)
+        && isValidUsernameKey(data.usernameKey)
+        && isValidProviderId(data.providerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ─── /users/{uid} ─────────────────────────────────────────────────────────
+
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserProfile(incoming(), uid)
+        && incoming().usernameChangeCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastUsernameChangedAt == request.time
+        && existsAfter(/databases/$(database)/documents/usernames/$(incoming().reservationId))
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().reservationId)).data.uid == uid
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().reservationId)).data.username == incoming().username
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().reservationId)).data.usernameKey == incoming().usernameKey;
+
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().providerId == existing().providerId
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Preference sync (theme and/or language)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'language', 'updatedAt'])
+          )
+          ||
+          // Action 2: Profile picture update
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['avatarType', 'avatarValue', 'avatarColor', 'updatedAt'])
+          )
+          ||
+          // Action 3: Username change (1 free change, then once every 182 days / ~6 months)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'username',
+              'usernameKey',
+              'reservationId',
+              'usernameChangeCount',
+              'lastUsernameChangedAt',
+              'updatedAt'
+            ])
+            && incoming().username != existing().username
+            && incoming().usernameChangeCount == existing().usernameChangeCount + 1
+            && incoming().lastUsernameChangedAt == request.time
+            && (
+              existing().usernameChangeCount == 0
+              || request.time >= existing().lastUsernameChangedAt + duration.value(182, 'd')
+            )
+            && existsAfter(/databases/$(database)/documents/usernames/$(incoming().reservationId))
+            && getAfter(/databases/$(database)/documents/usernames/$(incoming().reservationId)).data.uid == uid
+            && getAfter(/databases/$(database)/documents/usernames/$(incoming().reservationId)).data.username == incoming().username
+            && getAfter(/databases/$(database)/documents/usernames/$(incoming().reservationId)).data.usernameKey == incoming().usernameKey
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ─── /usernames/{reservationId} ───────────────────────────────────────────
+
+    match /usernames/{reservationId} {
+      // Single-doc get allowed for signed-in users to check availability & suggestions.
+      allow get: if isSignedIn() && isValidReservationId(reservationId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidReservationId(reservationId)
+        && isValidUsernameReservation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.reservationId == reservationId
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == incoming().username
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.usernameKey == incoming().usernameKey;
+
+      allow update: if isVerifiedUser()
+        && isValidReservationId(reservationId)
+        && isValidUsernameReservation(incoming())
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().providerId == existing().providerId
+        && incoming().usernameKey == existing().usernameKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'updatedAt'])
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.reservationId == reservationId
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == incoming().username
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastUsernameChangedAt == request.time;
+
+      allow delete: if isVerifiedUser()
+        && isValidReservationId(reservationId)
+        && existing().uid == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.reservationId != reservationId
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastUsernameChangedAt == request.time;
+    }
+  }
+}
